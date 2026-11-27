@@ -488,6 +488,39 @@ nameText.append(name, address, monitoringInfo);
     removeButton.setAttribute("aria-label", "Remove " + vm.name);
 
     row.append(details, status, lastCheck, removeButton);
+
+    if (vm.address.trim() === "48.193.41.252") {
+        status.textContent = "Checking...";
+        lastCheck.textContent = "Connecting to VM";
+
+        fetch("/api/vm-status")
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error("VM status request failed");
+                }
+                return response.json();
+            })
+            .then((result) => {
+                const information = result.information.split("\n");
+
+                status.textContent = "Online";
+                lastCheck.textContent = "Checked just now";
+
+                monitoringInfo.textContent =
+                    "Boot uptime: " + information[1] +
+                    " | Downtime history: Not tracked";
+            })
+            .catch((error) => {
+                console.error("VM status error:", error);
+
+                status.textContent = "Unavailable";
+                lastCheck.textContent = "Check failed";
+
+                monitoringInfo.textContent =
+                    "Boot uptime: Unavailable | Downtime history: Not tracked";
+            });
+    }
+
     return row;
 }
 

@@ -1,10 +1,23 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { execFile } = require("child_process");
+const os = require("os");
+
 
 const host = "127.0.0.1";
 const port = Number(process.env.PORT || 4173);
 const publicDirectory = __dirname;
+
+const vmHost = "48.193.41.252";
+const vmUsername = "azureuser";
+
+const sshKeyPath = path.join(
+    os.homedir(),
+    ".ssh",
+    "incidentlab-vm01_key.pem"
+);
+
 
 const mimeTypes = {
     ".html": "text/html; charset=utf-8",
@@ -84,6 +97,40 @@ const server = http.createServer(async (request, response) => {
         });
         return;
     }
+
+    if (request.method === "GET" && request.url === "/api/vm-status") {
+        execFile(
+            "ssh",
+            [
+                "-i", sshKeyPath,
+                "-o", "BatchMode=yes",
+                "-o", "StrictHostKeyChecking=yes",
+                "-o", "ConnectTimeout=10",
+                vmUsername + "@" + vmHost,
+                "hostname && uptime -p"
+            ],
+            {
+                timeout: 15000,
+                maxBuffer: 4096,
+                windowsHide: true
+            },
+            (error, stdout) => {
+                if (error) {
+                    sendJson(response, 503, {
+                        error: "Unable to retrieve VM status"
+                    });
+                    return;
+                }
+
+                sendJson(response, 200, {
+                    status: "Online",
+                    information: stdout.trim()
+                });
+            }
+        );
+        return;
+    }
+
 
     if (request.method !== "GET" && request.method !== "HEAD") {
         sendJson(response, 405, { error: "Method not allowed" });
