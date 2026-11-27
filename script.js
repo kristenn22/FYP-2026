@@ -611,4 +611,51 @@ try {
 }
 renderSavedScenarios();
 
+setInterval(() => {
+    let azureRow = null;
+
+    for (const row of vmList.querySelectorAll(".vm-row[data-vm-id]")) {
+        const details = row.querySelector(".vm-name small");
+
+        if (details?.textContent.startsWith("48.193.41.252 |")) {
+            azureRow = row;
+            break;
+        }
+    }
+
+    if (!azureRow) return;
+
+    const status = azureRow.querySelector(".vm-state");
+    const lastCheck = azureRow.querySelector(".vm-time");
+    const monitoringInfo = azureRow.querySelector(".vm-monitoring-info");
+
+    fetch("/api/vm-status")
+        .then((response) => {
+            if (!response.ok) {
+                throw new Error("VM check failed");
+            }
+            return response.json();
+        })
+        .then((result) => {
+            if (!azureRow.isConnected) return;
+
+            const uptime = result.information.split("\n")[1] || "Unknown";
+
+            status.textContent = "Online";
+            lastCheck.textContent = "Checked just now";
+            monitoringInfo.textContent =
+                "Boot uptime: " + uptime +
+                " | Downtime history: Not tracked";
+        })
+        .catch((error) => {
+            if (!azureRow.isConnected) return;
+
+            console.error("Automatic VM check failed:", error);
+            status.textContent = "Unavailable";
+            lastCheck.textContent = "Check failed";
+            monitoringInfo.textContent =
+                "Boot uptime: Unavailable | Downtime history: Not tracked";
+        });
+}, 30000);
+
 

@@ -114,8 +114,16 @@ const server = http.createServer(async (request, response) => {
                 maxBuffer: 4096,
                 windowsHide: true
             },
-            (error, stdout) => {
-                if (error) {
+            
+        (error, stdout, stderr) => {
+             if (error) {
+                console.error("VM SSH error:", error.message);
+                console.error("SSH exit code:", error.code);
+                console.error("SSH killed:", error.killed);
+                console.error("SSH signal:", error.signal);
+                console.error("SSH details:", stderr);
+
+                
                     sendJson(response, 503, {
                         error: "Unable to retrieve VM status"
                     });
