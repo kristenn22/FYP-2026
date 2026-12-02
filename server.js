@@ -146,6 +146,20 @@ const server = http.createServer(async (request, response) => {
     }
 
     const requestPath = request.url === "/" ? "/index.html" : request.url.split("?")[0];
+
+    const allowedFiles = new Set([
+        "/index.html",
+        "/login.html",
+        "/signup.html",
+        "/style.css",
+        "/script.js"
+    ]);
+
+    if (!allowedFiles.has(requestPath)) {
+        sendJson(response, 404, { error: "Not found" });
+        return;
+    }
+
     const filePath = path.resolve(publicDirectory, `.${decodeURIComponent(requestPath)}`);
     if (!filePath.startsWith(publicDirectory)) {
         sendJson(response, 403, { error: "Forbidden" });
