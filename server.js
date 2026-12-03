@@ -18,6 +18,13 @@ const sshKeyPath = path.join(
     "incidentlab-vm01_key.pem"
 );
 
+const monitoringLogPath = path.join(
+    __dirname,
+    "monitoring_logs",
+    "vm-status.jsonl"
+);
+
+
 
 const mimeTypes = {
     ".html": "text/html; charset=utf-8",
@@ -116,6 +123,27 @@ const server = http.createServer(async (request, response) => {
             },
             
         (error, stdout, stderr) => {
+
+        const logEntry = {
+            timestamp: new Date().toISOString(),
+            vm: "incidentlab-vm01",
+            result: error ? "Unavailable" : "Reachable",
+            uptime: error ? null : stdout.trim()
+        };
+
+        try {
+            fs.mkdirSync(path.dirname(monitoringLogPath), {
+                recursive: true
+            });
+
+            fs.appendFileSync(
+                monitoringLogPath,
+                JSON.stringify(logEntry) + "\n"
+            );
+        } catch (logError) {
+            console.error("Monitoring log error:", logError.message);
+        }
+
              if (error) {
                 console.error("VM SSH error:", error.message);
                 console.error("SSH exit code:", error.code);
