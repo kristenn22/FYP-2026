@@ -197,15 +197,69 @@
                     <div class="page-heading">
                         <div>
                             <p class="eyebrow">INCIDENT MONITORING &amp; ANALYTICS</p>
-                            <h2>Performance &amp; Recovery Statistics</h2>
-                            <p>Track VM downtime, Mean Time to Recover (MTTR), recovery success rate, and export reports.</p>
+                            <h2>Performance, Alerts &amp; Recovery Statistics</h2>
+                            <p>Track VM downtime, Mean Time to Recover (MTTR), automated RPO alerts, and export reports.</p>
                         </div>
                         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                             <span class="live-pill" id="analyticsSourceBadge">Loading...</span>
+                            <button class="secondary-button" id="toggleLogRunButton" type="button">+ Log Test Run</button>
                             <button class="secondary-button" id="exportCsvButton" type="button">Export CSV</button>
                             <button class="primary-button" id="exportPdfButton" type="button">Export PDF</button>
                         </div>
                     </div>
+
+                    <section class="panel" id="logRunPanel" hidden style="margin-bottom: 20px; border: 1px solid #bfdbfe; background: #f8fafc;">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Log New Incident Run (API Test / Live Trigger)</h3>
+                                <p>Simulates a POST /api/analytics/runs call when an incident script is injected onto a VM.</p>
+                            </div>
+                        </div>
+                        <form id="logRunForm" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; align-items:end;">
+                            <div>
+                                <label for="runVmSelect" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Target VM</label>
+                                <select id="runVmSelect" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                                    <option value="Student VM 01|192.168.10.101">Student VM 01 (192.168.10.101)</option>
+                                    <option value="Student VM 02|192.168.10.102">Student VM 02 (192.168.10.102)</option>
+                                    <option value="Student VM 03|192.168.10.103">Student VM 03 (192.168.10.103)</option>
+                                    <option value="Student VM 04|192.168.10.104">Student VM 04 (192.168.10.104)</option>
+                                    <option value="Student VM 05|192.168.10.105">Student VM 05 (192.168.10.105)</option>
+                                    <option value="Student VM 06|192.168.10.106">Student VM 06 (192.168.10.106)</option>
+                                    <option value="Student VM 07|192.168.10.107">Student VM 07 (192.168.10.107)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="runIncidentTitle" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Incident Title</label>
+                                <input type="text" id="runIncidentTitle" value="Odoo Config Corruption (/etc/odoo19.conf)" required
+                                       style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                            </div>
+                            <div>
+                                <label for="runCategory" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Category</label>
+                                <select id="runCategory" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                                    <option value="Config File">Config File</option>
+                                    <option value="Database">Database</option>
+                                    <option value="Network / Port">Network / Port</option>
+                                    <option value="VM Shutdown">VM Shutdown</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button class="primary-button" type="submit" style="width:100%; justify-content:center;">Inject &amp; Log Run</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="panel" id="alertsPanel" style="margin-bottom: 20px;">
+                        <div class="panel-heading" style="flex-wrap:wrap; gap:10px;">
+                            <div>
+                                <h3>Automated Incident &amp; RPO Alerts</h3>
+                                <p>Flags offline VMs, recoveries exceeding 15 min downtime, and breaches of the 30-min data-loss tolerance.</p>
+                            </div>
+                            <span class="live-pill" id="alertsSummaryBadge">Checking alerts...</span>
+                        </div>
+                        <div id="alertsList" style="display:flex; flex-direction:column; gap:10px;">
+                            <p style="font-size:14px; color:#64748b;">Loading alerts...</p>
+                        </div>
+                    </section>
 
                     <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
                         <article class="summary-card">
@@ -272,7 +326,7 @@
                         <div class="panel-heading" style="flex-wrap:wrap; gap:12px;">
                             <div>
                                 <h3>Incident &amp; Recovery Records</h3>
-                                <p>Detailed per-VM downtime, recovery outcome, and RPO compliance</p>
+                                <p>Detailed per-VM downtime, recovery outcome, RPO compliance, and live recovery triggers</p>
                             </div>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
                                 <input type="text" id="analyticsSearchInput" placeholder="Search VM, IP, or incident..."
@@ -298,10 +352,11 @@
                                         <th style="padding:10px;">Downtime</th>
                                         <th style="padding:10px;">30-Min RPO</th>
                                         <th style="padding:10px;">Notes</th>
+                                        <th style="padding:10px;">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody id="analyticsTableBody">
-                                    <tr><td colspan="7" style="padding:16px; text-align:center;">Loading records...</td></tr>
+                                    <tr><td colspan="8" style="padding:16px; text-align:center;">Loading records...</td></tr>
                                 </tbody>
                             </table>
                         </div>

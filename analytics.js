@@ -16,6 +16,11 @@
     const exportCsvButton = document.getElementById('exportCsvButton');
     const exportPdfButton = document.getElementById('exportPdfButton');
 
+    const toggleLogRunButton = document.getElementById('toggleLogRunButton');
+    const logRunPanel = document.getElementById('logRunPanel');
+    const logRunForm = document.getElementById('logRunForm');
+    const tableBody = document.getElementById('analyticsTableBody');
+
     function showToastMessage(msg) {
         const toast = document.getElementById('toast');
         if (!toast) return;
@@ -38,16 +43,20 @@
 
     // Wire up sidebar navigation cleanly alongside script.js
     navItems.forEach((item) => {
-        item.addEventListener('click', (event) => {
-            const target = item.getAttribute('href');
-            if (target === '#performance') {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                openPerformanceView();
-            } else if (performanceView) {
-                performanceView.hidden = true;
-            }
-        }, true);
+        item.addEventListener(
+            'click',
+            (event) => {
+                const target = item.getAttribute('href');
+                if (target === '#performance') {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    openPerformanceView();
+                } else if (performanceView) {
+                    performanceView.hidden = true;
+                }
+            },
+            true
+        );
     });
 
     const dashboardHome = document.getElementById('dashboardHome');
@@ -62,31 +71,33 @@
         const status = encodeURIComponent(statusFilter ? statusFilter.value : 'all');
 
         try {
-            const [summaryRes, recordsRes] = await Promise.all([
+            const [summaryRes, recordsRes, alertsRes] = await Promise.all([
                 fetch(`${ANALYTICS_API_BASE}/api/analytics/summary`),
-                fetch(`${ANALYTICS_API_BASE}/api/analytics/records?status=${status}&search=${search}`)
+                fetch(`${ANALYTICS_API_BASE}/api/analytics/records?status=${status}&search=${search}`),
+                fetch(`${ANALYTICS_API_BASE}/api/analytics/alerts`)
             ]);
 
-            if (!summaryRes.ok || !recordsRes.ok) {
+            if (!summaryRes.ok || !recordsRes.ok || !alertsRes.ok) {
                 throw new Error('Backend returned an error');
             }
 
             const summaryPayload = await summaryRes.json();
             const recordsPayload = await recordsRes.json();
+            const alertsPayload = await alertsRes.json();
 
             currentSummary = summaryPayload.summary;
             currentRecords = recordsPayload.records || [];
 
             updateSourceBadge(summaryPayload.dataSource);
+            renderAlerts(alertsPayload);
             renderKpis(currentSummary);
             renderCharts(currentSummary);
             renderTable(currentRecords);
         } catch (err) {
             console.error('Analytics fetch error:', err);
-            const tbody = document.getElementById('analyticsTableBody');
-            if (tbody) {
-                tbody.innerHTML =
-                    '<tr><td colspan="7" style="padding:16px; text-align:center; color:#dc2626;">Could not reach backend on http://localhost:3000. Make sure <code>npm start</code> is running.</td></tr>';
+            if (tableBody) {
+                tableBody.innerHTML =
+                    '<tr><td colspan="8" style="padding:16px; text-align:center; color:#dc2626;">Could not reach backend on http://localhost:3000. Make sure <code>npm start</code> is running.</td></tr>';
             }
         }
     }
@@ -95,6 +106,45 @@
         const badge = document.getElementById('analyticsSourceBadge');
         if (!badge) return;
         badge.textContent = source === 'mysql' ? 'Live MySQL Data' : 'Demo Dataset (MySQL Offline)';
+    }
+
+    function renderAlerts(alertsPayload) {
+        const listEl = document.getElementById('alertsList');
+        const badgeEl = document.getElementById('alertsSummaryBadge');
+        if (!listEl || !alertsPayload) return;
+
+        const alerts = alertsPayload.alerts || [];
+        if (badgeEl) {
+            badgeEl.textContent = `${alertsPayload.criticalCount || 0} Critical • ${alertsPayload.warningCount || 0} Warning`;
+        }
+
+        if (!alerts.length) {
+            listEl.innerHTML =
+                '<div style="padding:12px 14px; border-radius:8px; background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; font-size:14px;">All monitored VMs are operating within downtime and 30-minute RPO limits.</div>';
+            return;
+        }
+
+        const styles = {
+            critical: { bg: '#fef2f2', border: '#fecaca', text: '#991b1b', tagBg: '#dc2626' },
+            warning: { bg: '#fffbeb', border: '#fde68a', text: '#92400e', tagBg: '#d97706' },
+            info: { bg: '#eff6ff', border: '#bfdbfe', text: '#1e40af', tagBg: '#2563eb' }
+        };
+
+        listEl.innerHTML = alerts
+            .map((alert) => {
+                const s = styles[alert.severity] || styles.info;
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:8px; background:${s.bg}; border:1px solid ${s.border}; color:${s.text}; font-size:14px;">
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span style="background:${s.tagBg}; color:#fff; font-size:11px; font-weight:700; text-transform:uppercase; padding:3px 8px; border-radius:999px;">${escapeHtml(alert.severity)}</span>
+                            <strong>${escapeHtml(alert.type)}:</strong>
+                            <span>${escapeHtml(alert.message)}</span>
+                        </div>
+                        <small style="opacity:0.85;">Run #${escapeHtml(alert.runId)} • ${escapeHtml(alert.ipAddress)}</small>
+                    </div>
+                `;
+            })
+            .join('');
     }
 
     function renderKpis(summary) {
@@ -161,21 +211,25 @@
     }
 
     function renderTable(records) {
-        const tbody = document.getElementById('analyticsTableBody');
-        if (!tbody) return;
+        if (!tableBody) return;
 
         if (!records.length) {
-            tbody.innerHTML =
-                '<tr><td colspan="7" style="padding:16px; text-align:center;">No matching incident records found.</td></tr>';
+            tableBody.innerHTML =
+                '<tr><td colspan="8" style="padding:16px; text-align:center;">No matching incident records found.</td></tr>';
             return;
         }
 
-        tbody.innerHTML = records
+        tableBody.innerHTML = records
             .map((r) => {
                 const statusColor =
                     r.status === 'recovered' ? '#16a34a' : r.status === 'recovering' ? '#d97706' : '#dc2626';
                 const rpoLabel = r.withinLossTolerance ? 'Yes' : 'Exceeded';
                 const rpoColor = r.withinLossTolerance ? '#16a34a' : '#dc2626';
+
+                const actionCell =
+                    r.status !== 'recovered'
+                        ? `<button type="button" class="recover-run-btn" data-run-id="${r.id}" style="padding:6px 10px; border:none; border-radius:6px; background:#16a34a; color:#fff; font-size:12px; font-weight:600; cursor:pointer;">Mark Recovered</button>`
+                        : '<span style="color:#64748b; font-size:12px;">Completed</span>';
 
                 return `
                     <tr style="border-bottom:1px solid #f1f5f9;">
@@ -186,6 +240,7 @@
                         <td style="padding:10px;">${r.downtimeMinutes} min</td>
                         <td style="padding:10px; font-weight:600; color:${rpoColor};">${rpoLabel}</td>
                         <td style="padding:10px;"><small>${escapeHtml(r.notes)}</small></td>
+                        <td style="padding:10px;">${actionCell}</td>
                     </tr>
                 `;
             })
@@ -200,7 +255,83 @@
             .replace(/"/g, '&quot;');
     }
 
-    // Task 3A: Export CSV
+    // Trigger POST /api/analytics/runs from the test form
+    if (toggleLogRunButton && logRunPanel) {
+        toggleLogRunButton.addEventListener('click', () => {
+            logRunPanel.hidden = !logRunPanel.hidden;
+        });
+    }
+
+    if (logRunForm) {
+        logRunForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const [vmName, ipAddress] = document.getElementById('runVmSelect').value.split('|');
+            const incidentTitle = document.getElementById('runIncidentTitle').value.trim();
+            const category = document.getElementById('runCategory').value;
+
+            try {
+                const res = await fetch(`${ANALYTICS_API_BASE}/api/analytics/runs`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ vmName, ipAddress, incidentTitle, category })
+                });
+
+                if (!res.ok) throw new Error('Failed to log incident run');
+
+                showToastMessage(`Logged new incident run on ${vmName}.`);
+                if (logRunPanel) logRunPanel.hidden = true;
+                loadAnalyticsData();
+            } catch (err) {
+                console.error(err);
+                showToastMessage('Could not log incident run. Check backend terminal.');
+            }
+        });
+    }
+
+    // Trigger PATCH /api/analytics/runs/:id/recover from the table Action button
+    if (tableBody) {
+        tableBody.addEventListener('click', async (event) => {
+            const btn = event.target.closest('.recover-run-btn');
+            if (!btn) return;
+
+            const runId = btn.dataset.runId;
+            const lossInput = window.prompt(
+                'Enter estimated data loss in minutes (enter > 30 to trigger an RPO breach alert):',
+                '10'
+            );
+            if (lossInput === null) return;
+
+            const dataLossMinutes = Number(lossInput);
+            if (Number.isNaN(dataLossMinutes) || dataLossMinutes < 0) {
+                showToastMessage('Please enter a valid non-negative number.');
+                return;
+            }
+
+            try {
+                const res = await fetch(`${ANALYTICS_API_BASE}/api/analytics/runs/${runId}/recover`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        dataLossMinutes,
+                        notes:
+                            dataLossMinutes > 30
+                                ? `Recovered with ${dataLossMinutes} min data loss (exceeded 30-min RPO)`
+                                : `Service restored (HTTP 200 OK verified, ${dataLossMinutes} min data loss)`
+                    })
+                });
+
+                if (!res.ok) throw new Error('Failed to mark run as recovered');
+
+                showToastMessage(`Run #${runId} marked as recovered.`);
+                loadAnalyticsData();
+            } catch (err) {
+                console.error(err);
+                showToastMessage('Could not update recovery status.');
+            }
+        });
+    }
+
+    // Export CSV
     function exportCsv() {
         if (!currentRecords.length) {
             showToastMessage('No records to export.');
@@ -251,7 +382,7 @@
         showToastMessage('CSV performance report downloaded.');
     }
 
-    // Task 3B: Export PDF
+    // Export PDF
     function exportPdf() {
         if (!currentSummary || typeof window.jspdf === 'undefined') {
             showToastMessage('PDF library or analytics data not ready.');
@@ -270,7 +401,6 @@
         doc.setFontSize(10);
         doc.text(`Generated: ${dateStr}`, 14, 25);
 
-        // KPI Summary Box
         doc.setDrawColor(200);
         doc.rect(14, 30, 182, 24);
         doc.setFont('helvetica', 'bold');
@@ -281,7 +411,6 @@
         doc.text(`Total Downtime: ${currentSummary.totalDowntimeMinutes} min`, 18, 49);
         doc.text(`Within 30-Min RPO: ${currentSummary.withinToleranceRate}%`, 105, 49);
 
-        // Records List
         let y = 65;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(12);

@@ -1,4 +1,3 @@
-
 const express = require('express');
 const cors = require('cors');
 const db = require('./db');
@@ -8,7 +7,10 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Fallback dataset matching the team ERD (used when local MySQL is offline or unseeded)
+const RPO_TOLERANCE_MINUTES = 30;
+const DOWNTIME_WARNING_MINUTES = 15;
+
+// In-memory fallback dataset matching the team ERD (used when local MySQL is offline or unseeded)
 const MOCK_RECORDS = [
     {
         id: 101,
@@ -124,6 +126,10 @@ const MOCK_RECORDS = [
     }
 ];
 
+function nextMockId() {
+    return MOCK_RECORDS.reduce((max, r) => Math.max(max, Number(r.id) || 0), 100) + 1;
+}
+
 // Query MySQL if connected and populated; otherwise return fallback data
 function fetchAnalyticsRecords(callback) {
     const sql = `
@@ -230,6 +236,76 @@ function computeSummary(records) {
     };
 }
 
+// Automated threshold & RPO alert evaluation (T15 / Spec #7)
+function generateAlerts(records) {
+    const alerts = [];
+
+    records.forEach((r) => {
+        const downtime = Number(r.downtimeMinutes) || 0;
+        const dataLoss = Number(r.dataLossMinutes) || 0;
+
+        if (r.status === 'failed') {
+            alerts.push({
+                id: `alert-failed-${r.id}`,
+                runId: r.id,
+                severity: 'critical',
+                type: 'VM Offline / Recovery Failed',
+                vmName: r.vmName,
+                ipAddress: r.ipAddress,
+                message: `${r.vmName} failed to recover from "${r.incidentTitle}" (${downtime} min downtime).`,
+                timestamp: r.impactStart
+            });
+        }
+
+        if (!r.withinLossTolerance || dataLoss > RPO_TOLERANCE_MINUTES) {
+            alerts.push({
+                id: `alert-rpo-${r.id}`,
+                runId: r.id,
+                severity: 'critical',
+                type: '30-Min RPO Breached',
+                vmName: r.vmName,
+                ipAddress: r.ipAddress,
+                message: `${r.vmName} recorded ${dataLoss} min of data loss on "${r.incidentTitle}" (exceeds ${RPO_TOLERANCE_MINUTES}-min tolerance).`,
+                timestamp: r.recoveredAt || r.impactStart
+            });
+        }
+
+        if (r.status === 'recovering' && downtime >= DOWNTIME_WARNING_MINUTES) {
+            alerts.push({
+                id: `alert-downtime-${r.id}`,
+                runId: r.id,
+                severity: 'warning',
+                type: 'Downtime Threshold Exceeded',
+                vmName: r.vmName,
+                ipAddress: r.ipAddress,
+                message: `${r.vmName} has been recovering from "${r.incidentTitle}" for ${downtime} min (threshold: ${DOWNTIME_WARNING_MINUTES} min).`,
+                timestamp: r.impactStart
+            });
+        } else if (r.status === 'recovering') {
+            alerts.push({
+                id: `alert-active-${r.id}`,
+                runId: r.id,
+                severity: 'info',
+                type: 'Active Incident In Progress',
+                vmName: r.vmName,
+                ipAddress: r.ipAddress,
+                message: `${r.vmName} is currently recovering from "${r.incidentTitle}" (${downtime} min elapsed).`,
+                timestamp: r.impactStart
+            });
+        }
+    });
+
+    const severityRank = { critical: 0, warning: 1, info: 2 };
+    alerts.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
+
+    return {
+        count: alerts.length,
+        criticalCount: alerts.filter((a) => a.severity === 'critical').length,
+        warningCount: alerts.filter((a) => a.severity === 'warning').length,
+        alerts
+    };
+}
+
 // Test backend connection
 app.get('/', (req, res) => {
     res.send('IncidentLab Backend is running!');
@@ -276,6 +352,195 @@ app.get('/api/analytics/records', (req, res) => {
             dataSource,
             count: filtered.length,
             records: filtered
+        });
+    });
+});
+
+// T15: Automated incident & RPO alerts feed
+app.get('/api/analytics/alerts', (req, res) => {
+    fetchAnalyticsRecords((records, dataSource) => {
+        res.json({
+            dataSource,
+            ...generateAlerts(records)
+        });
+    });
+});
+
+// T15 Write API #1: Log a newly injected incident run (called when script injection fires)
+app.post('/api/analytics/runs', (req, res) => {
+    const {
+        vmName,
+        ipAddress = '192.168.10.100',
+        incidentTitle,
+        category = 'Config File',
+        hostId = 1,
+        incidentId = 1,
+        runBy = 'faculty',
+        notes = 'Incident injected via IncidentLab'
+    } = req.body || {};
+
+    if (!vmName || !incidentTitle) {
+        return res.status(400).json({
+            error: 'Both vmName and incidentTitle are required to log an incident run.'
+        });
+    }
+
+    const impactStartIso = new Date().toISOString();
+
+    const insertRunSql = `
+        INSERT INTO incident_run (incident_id, host_id, run_by, status, started_at)
+        VALUES (?, ?, ?, 'recovering', NOW())
+    `;
+
+    db.query(insertRunSql, [incidentId, hostId, runBy], (runErr, runResult) => {
+        if (!runErr && runResult && runResult.insertId) {
+            const newRunId = runResult.insertId;
+            const insertRecoverySql = `
+                INSERT INTO recovery_record (incident_run_id, impact_start, data_loss_minutes, within_loss_tolerance, notes)
+                VALUES (?, NOW(), 0, 1, ?)
+            `;
+            return db.query(insertRecoverySql, [newRunId, notes], (recErr) => {
+                if (!recErr) {
+                    return res.status(201).json({
+                        dataSource: 'mysql',
+                        message: 'Incident run logged to MySQL.',
+                        record: {
+                            id: newRunId,
+                            vmName,
+                            ipAddress,
+                            incidentTitle,
+                            category,
+                            status: 'recovering',
+                            impactStart: impactStartIso,
+                            recoveredAt: null,
+                            downtimeMinutes: 0,
+                            dataLossMinutes: 0,
+                            withinLossTolerance: true,
+                            notes
+                        }
+                    });
+                }
+
+                // Fallback to in-memory record if recovery_record insert fails
+                const fallbackRecord = {
+                    id: nextMockId(),
+                    vmName,
+                    ipAddress,
+                    incidentTitle,
+                    category,
+                    status: 'recovering',
+                    impactStart: impactStartIso,
+                    recoveredAt: null,
+                    downtimeMinutes: 0,
+                    dataLossMinutes: 0,
+                    withinLossTolerance: true,
+                    notes
+                };
+                MOCK_RECORDS.unshift(fallbackRecord);
+                return res.status(201).json({
+                    dataSource: 'mock',
+                    message: 'Incident run logged to local demo store.',
+                    record: fallbackRecord
+                });
+            });
+        }
+
+        // Fallback when MySQL is offline
+        const newRecord = {
+            id: nextMockId(),
+            vmName,
+            ipAddress,
+            incidentTitle,
+            category,
+            status: 'recovering',
+            impactStart: impactStartIso,
+            recoveredAt: null,
+            downtimeMinutes: 0,
+            dataLossMinutes: 0,
+            withinLossTolerance: true,
+            notes
+        };
+        MOCK_RECORDS.unshift(newRecord);
+        return res.status(201).json({
+            dataSource: 'mock',
+            message: 'Incident run logged to local demo store.',
+            record: newRecord
+        });
+    });
+});
+
+// T15 Write API #2: Mark an incident run as recovered (called when HTTP 200 OK returns)
+app.patch('/api/analytics/runs/:id/recover', (req, res) => {
+    const runId = Number(req.params.id);
+    if (!Number.isInteger(runId) || runId <= 0) {
+        return res.status(400).json({ error: 'Invalid incident run ID.' });
+    }
+
+    const dataLossMinutes = Number(req.body?.dataLossMinutes ?? 0);
+    const notes = req.body?.notes || 'Service restored (HTTP 200 OK verified)';
+    const overrideDowntime = req.body?.downtimeMinutes !== undefined ? Number(req.body.downtimeMinutes) : null;
+    const withinLossTolerance = dataLossMinutes <= RPO_TOLERANCE_MINUTES;
+    const recoveredAtIso = new Date().toISOString();
+
+    const updateRunSql = `
+        UPDATE incident_run
+        SET status = 'recovered', finished_at = NOW()
+        WHERE id = ?
+    `;
+
+    db.query(updateRunSql, [runId], (runErr, runResult) => {
+        if (!runErr && runResult && runResult.affectedRows > 0) {
+            const updateRecoverySql = `
+                UPDATE recovery_record
+                SET
+                    recovered_at = NOW(),
+                    recovery_seconds = TIMESTAMPDIFF(SECOND, impact_start, NOW()),
+                    data_loss_minutes = ?,
+                    within_loss_tolerance = ?,
+                    notes = ?
+                WHERE incident_run_id = ?
+            `;
+            return db.query(
+                updateRecoverySql,
+                [dataLossMinutes, withinLossTolerance ? 1 : 0, notes, runId],
+                () => {
+                    return res.json({
+                        dataSource: 'mysql',
+                        message: `Incident run #${runId} marked as recovered.`,
+                        runId,
+                        withinLossTolerance
+                    });
+                }
+            );
+        }
+
+        // Fallback: update local in-memory dataset
+        const target = MOCK_RECORDS.find((r) => Number(r.id) === runId);
+        if (!target) {
+            return res.status(404).json({ error: `Incident run #${runId} not found.` });
+        }
+
+        const elapsedMinutes = Math.max(
+            1,
+            Number(((Date.now() - new Date(target.impactStart).getTime()) / 60000).toFixed(1))
+        );
+
+        target.status = 'recovered';
+        target.recoveredAt = recoveredAtIso;
+        target.downtimeMinutes =
+            overrideDowntime !== null && !Number.isNaN(overrideDowntime)
+                ? overrideDowntime
+                : target.downtimeMinutes > 0
+                  ? target.downtimeMinutes
+                  : elapsedMinutes;
+        target.dataLossMinutes = Number.isNaN(dataLossMinutes) ? 0 : dataLossMinutes;
+        target.withinLossTolerance = target.dataLossMinutes <= RPO_TOLERANCE_MINUTES;
+        target.notes = notes;
+
+        return res.json({
+            dataSource: 'mock',
+            message: `Incident run #${runId} marked as recovered.`,
+            record: target
         });
     });
 });
