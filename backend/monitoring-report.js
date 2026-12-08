@@ -46,3 +46,22 @@ console.log("Successful SSH checks:", reachable);
 console.log("Failed SSH checks:", unavailable);
 console.log("Total checks:", reachable + unavailable);
 console.log("Invalid records:", invalid);
+
+const csvPath = path.join(
+    __dirname,
+    "..",
+    "monitoring_logs",
+    "vm-summary.csv"
+);
+
+const csvContent =
+    "VM,Successful Checks,Failed Checks,Total Checks,Invalid Records\n" +
+    "incidentlab-vm01," +
+    reachable + "," +
+    unavailable + "," +
+    (reachable + unavailable) + "," +
+    invalid + "\n";
+
+fs.writeFileSync(csvPath, csvContent, "utf8");
+
+console.log("CSV report successfully created!");
