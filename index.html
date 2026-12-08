@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -147,36 +146,37 @@
                             </section>
                         </aside>
                     </div>
-<section class="panel vm-registration-panel" id="vm-registration">
-    <div class="panel-heading">
-        <div>
-            <h3>Register a Virtual Machine</h3>
-            <p>Add a student VM to IncidentLab.</p>
-        </div>
-    </div>
 
-    <form id="vmRegistrationForm">
-        <div class="input-group">
-            <label for="vmName">VM Name</label>
-            <input type="text" id="vmName"
-                   placeholder="e.g. Student VM 08" required>
-        </div>
+                    <section class="panel vm-registration-panel" id="vm-registration">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Register a Virtual Machine</h3>
+                                <p>Add a student VM to IncidentLab.</p>
+                            </div>
+                        </div>
 
-        <div class="input-group">
-            <label for="vmAddress">IP Address / Hostname</label>
-            <input type="text" id="vmAddress"
-                   placeholder="e.g. 192.168.10.108" required>
-        </div>
+                        <form id="vmRegistrationForm">
+                            <div class="input-group">
+                                <label for="vmName">VM Name</label>
+                                <input type="text" id="vmName"
+                                       placeholder="e.g. Student VM 08" required>
+                            </div>
 
-        <div class="input-group">
-            <label for="vmOS">Operating System</label>
-            <input type="text" id="vmOS"
-                   placeholder="e.g. Ubuntu 24.04" required>
-        </div>
+                            <div class="input-group">
+                                <label for="vmAddress">IP Address / Hostname</label>
+                                <input type="text" id="vmAddress"
+                                       placeholder="e.g. 192.168.10.108" required>
+                            </div>
 
-        <button type="submit">Register VM</button>
-    </form>
-</section>
+                            <div class="input-group">
+                                <label for="vmOS">Operating System</label>
+                                <input type="text" id="vmOS"
+                                       placeholder="e.g. Ubuntu 24.04" required>
+                            </div>
+
+                            <button type="submit">Register VM</button>
+                        </form>
+                    </section>
 
                     <p class="dashboard-footer">Last updated just now <span>•</span> IncidentLab monitoring service</p>
                 </div>
@@ -191,6 +191,176 @@
                         <button class="primary-button" id="scenariosNewButton"><span>+</span> New incident</button>
                     </div>
                     <div class="scenario-grid" id="scenarioGrid"></div>
+                </div>
+
+                <div class="dashboard-content performance-page" id="performanceView" hidden>
+                    <div class="page-heading">
+                        <div>
+                            <p class="eyebrow">INCIDENT MONITORING &amp; ANALYTICS</p>
+                            <h2>Performance, Alerts &amp; Recovery Statistics</h2>
+                            <p>Track VM downtime, Mean Time to Recover (MTTR), automated RPO alerts, and export reports.</p>
+                        </div>
+                        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                            <span class="live-pill" id="analyticsSourceBadge">Loading...</span>
+                            <button class="secondary-button" id="toggleLogRunButton" type="button">+ Log Test Run</button>
+                            <button class="secondary-button" id="exportCsvButton" type="button">Export CSV</button>
+                            <button class="primary-button" id="exportPdfButton" type="button">Export PDF</button>
+                        </div>
+                    </div>
+
+                    <section class="panel" id="logRunPanel" hidden style="margin-bottom: 20px; border: 1px solid #bfdbfe; background: #f8fafc;">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Log New Incident Run (API Test / Live Trigger)</h3>
+                                <p>Simulates a POST /api/analytics/runs call when an incident script is injected onto a VM.</p>
+                            </div>
+                        </div>
+                        <form id="logRunForm" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; align-items:end;">
+                            <div>
+                                <label for="runVmSelect" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Target VM</label>
+                                <select id="runVmSelect" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                                    <option value="Student VM 01|192.168.10.101">Student VM 01 (192.168.10.101)</option>
+                                    <option value="Student VM 02|192.168.10.102">Student VM 02 (192.168.10.102)</option>
+                                    <option value="Student VM 03|192.168.10.103">Student VM 03 (192.168.10.103)</option>
+                                    <option value="Student VM 04|192.168.10.104">Student VM 04 (192.168.10.104)</option>
+                                    <option value="Student VM 05|192.168.10.105">Student VM 05 (192.168.10.105)</option>
+                                    <option value="Student VM 06|192.168.10.106">Student VM 06 (192.168.10.106)</option>
+                                    <option value="Student VM 07|192.168.10.107">Student VM 07 (192.168.10.107)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="runIncidentTitle" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Incident Title</label>
+                                <input type="text" id="runIncidentTitle" value="Odoo Config Corruption (/etc/odoo19.conf)" required
+                                       style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                            </div>
+                            <div>
+                                <label for="runCategory" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Category</label>
+                                <select id="runCategory" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
+                                    <option value="Config File">Config File</option>
+                                    <option value="Database">Database</option>
+                                    <option value="Network / Port">Network / Port</option>
+                                    <option value="VM Shutdown">VM Shutdown</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button class="primary-button" type="submit" style="width:100%; justify-content:center;">Inject &amp; Log Run</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="panel" id="alertsPanel" style="margin-bottom: 20px;">
+                        <div class="panel-heading" style="flex-wrap:wrap; gap:10px;">
+                            <div>
+                                <h3>Automated Incident &amp; RPO Alerts</h3>
+                                <p>Flags offline VMs, recoveries exceeding 15 min downtime, and breaches of the 30-min data-loss tolerance.</p>
+                            </div>
+                            <span class="live-pill" id="alertsSummaryBadge">Checking alerts...</span>
+                        </div>
+                        <div id="alertsList" style="display:flex; flex-direction:column; gap:10px;">
+                            <p style="font-size:14px; color:#64748b;">Loading alerts...</p>
+                        </div>
+                    </section>
+
+                    <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
+                        <article class="summary-card">
+                            <div class="summary-icon blue">▤</div>
+                            <div>
+                                <p>Total incidents</p>
+                                <strong id="kpiTotalIncidents">--</strong>
+                            </div>
+                            <span class="trend neutral" id="kpiTotalDowntime">-- min downtime</span>
+                        </article>
+                        <article class="summary-card">
+                            <div class="summary-icon amber">◷</div>
+                            <div>
+                                <p>Avg recovery time (MTTR)</p>
+                                <strong id="kpiMttr">-- <small>min</small></strong>
+                            </div>
+                            <span class="trend">Mean</span>
+                        </article>
+                        <article class="summary-card">
+                            <div class="summary-icon green">✓</div>
+                            <div>
+                                <p>Recovery success rate</p>
+                                <strong id="kpiSuccessRate">--%</strong>
+                            </div>
+                            <span class="trend" id="kpiRecoveredCount">-- recovered</span>
+                        </article>
+                        <article class="summary-card">
+                            <div class="summary-icon blue">◎</div>
+                            <div>
+                                <p>Within 30-min RPO</p>
+                                <strong id="kpiToleranceRate">--%</strong>
+                            </div>
+                            <span class="trend">Tolerance</span>
+                        </article>
+                    </div>
+
+                    <div class="content-grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-top: 20px;">
+                        <section class="panel">
+                            <div class="panel-heading">
+                                <div>
+                                    <h3>Average Recovery Time by VM</h3>
+                                    <p>Mean downtime in minutes per student machine</p>
+                                </div>
+                            </div>
+                            <div style="position:relative; height:280px;">
+                                <canvas id="vmRecoveryChart"></canvas>
+                            </div>
+                        </section>
+
+                        <section class="panel">
+                            <div class="panel-heading">
+                                <div>
+                                    <h3>Incidents by Category</h3>
+                                    <p>Distribution of injected fault types</p>
+                                </div>
+                            </div>
+                            <div style="position:relative; height:280px;">
+                                <canvas id="categoryChart"></canvas>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section class="panel" style="margin-top: 20px;">
+                        <div class="panel-heading" style="flex-wrap:wrap; gap:12px;">
+                            <div>
+                                <h3>Incident &amp; Recovery Records</h3>
+                                <p>Detailed per-VM downtime, recovery outcome, RPO compliance, and live recovery triggers</p>
+                            </div>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                                <input type="text" id="analyticsSearchInput" placeholder="Search VM, IP, or incident..."
+                                       style="padding:8px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px;">
+                                <select id="analyticsStatusFilter"
+                                        style="padding:8px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px;">
+                                    <option value="all">All statuses</option>
+                                    <option value="recovered">Recovered</option>
+                                    <option value="recovering">Recovering</option>
+                                    <option value="failed">Failed</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                                <thead>
+                                    <tr style="text-align:left; border-bottom:1px solid #e5e7eb;">
+                                        <th style="padding:10px;">VM / IP</th>
+                                        <th style="padding:10px;">Incident</th>
+                                        <th style="padding:10px;">Category</th>
+                                        <th style="padding:10px;">Status</th>
+                                        <th style="padding:10px;">Downtime</th>
+                                        <th style="padding:10px;">30-Min RPO</th>
+                                        <th style="padding:10px;">Notes</th>
+                                        <th style="padding:10px;">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="analyticsTableBody">
+                                    <tr><td colspan="8" style="padding:16px; text-align:center;">Loading records...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
                 </div>
             </div>
         </section>
@@ -256,5 +426,8 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="script.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js"></script>
+    <script src="analytics.js"></script>
 </body>
 </html>
