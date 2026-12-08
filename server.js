@@ -205,6 +205,20 @@ const server = http.createServer(async (request, response) => {
     });
 });
 
+
 server.listen(port, host, () => {
-    console.log(`IncidentLab running at http://${host}:${port}`);
+    console.log("IncidentLab running at http://" + host + ":" + port);
+
+    if (process.env.ENABLE_VM_MONITORING === "true") {
+        console.log("Background VM monitoring enabled");
+
+        setInterval(() => {
+            http.get("http://" + host + ":" + port + "/api/vm-status", (response) => {
+                response.resume();
+            }).on("error", (error) => {
+                console.error("Background monitoring error:", error.message);
+            });
+        }, 60000);
+    }
 });
+
