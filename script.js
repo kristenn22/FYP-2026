@@ -16,7 +16,7 @@ function showLogin() {
     document.title = "IncidentLab | Faculty Console";
 }
 
-loginForm.addEventListener("submit", function (event) {
+loginForm.addEventListener("submit", async function (event) {
     event.preventDefault();
     const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value.trim();
@@ -27,13 +27,64 @@ loginForm.addEventListener("submit", function (event) {
         return;
     }
 
+
+message.textContent = "Checking login...";
+message.className = "";
+
+try {
+    const response = await fetch("http://127.0.0.1:3000/api/login", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        credentials: "include",
+        body: JSON.stringify({ email, password })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        message.textContent = data.error || "Login failed.";
+        message.className = "error-message";
+        return;
+    }
+
     message.textContent = "";
     message.className = "";
     showDashboard();
+
+} catch (error) {
+    message.textContent = "Cannot connect to login server.";
+    message.className = "error-message";
+}
+
 });
 
-document.getElementById("logoutButton").addEventListener("click", showLogin);
-document.getElementById("profileButton").addEventListener("click", showLogin);
+
+document.getElementById("logoutButton").addEventListener("click", async () => {
+    try {
+        const response = await fetch("http://127.0.0.1:3000/api/logout", {
+            method: "POST",
+            credentials: "include"
+        });
+
+        if (!response.ok) {
+            alert("Logout failed. Please try again.");
+            return;
+        }
+
+        showLogin();
+
+    } catch (error) {
+        alert("Cannot connect to logout server.");
+    }
+});
+
+
+document.getElementById("profileButton").addEventListener("click", () => {
+    document.getElementById("logoutButton").click();
+});
+
 document.getElementById("dashboardHome").addEventListener("click", (event) => {
     event.preventDefault();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -658,4 +709,19 @@ setInterval(() => {
         });
 }, 30000);
 
+fetch("http://127.0.0.1:3000/api/session", {
+    credentials: "include"
+})
+.then(response => response.json())
+.then(data => {
+    if (data.authenticated) {
+        showDashboard();
+    } else {
+        showLogin();
+    }
+})
+.catch(error => {
+    console.error("Session check failed:", error);
+    showLogin();
+});
 
