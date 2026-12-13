@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const db = require('./db');
+const { scanBashScript } = require('./scriptScanner');
+const { computeStudentGradebook, computeSessionTrends } = require('./gradingEngine');
 
 const app = express();
 
@@ -541,6 +543,42 @@ app.patch('/api/analytics/runs/:id/recover', (req, res) => {
             dataSource: 'mock',
             message: `Incident run #${runId} marked as recovered.`,
             record: target
+        });
+    });
+});
+
+// Feature 1: LLM Script Safety Scanner API
+app.post('/api/security/scan-script', (req, res) => {
+    const { script } = req.body || {};
+    if (typeof script !== 'string' || !script.trim()) {
+        return res.status(400).json({
+            error: 'A non-empty bash script string is required for safety scanning.'
+        });
+    }
+
+    const report = scanBashScript(script);
+    return res.json({
+        ...report,
+        scannedAt: new Date().toISOString()
+    });
+});
+
+// Feature 2: Automated Student Grading & Session Trend Engine API
+app.get('/api/analytics/grading', (req, res) => {
+    const weights = {
+        speed: req.query.speedWeight ?? 40,
+        rpo: req.query.rpoWeight ?? 40,
+        completion: req.query.completionWeight ?? 20
+    };
+
+    fetchAnalyticsRecords((records, dataSource) => {
+        const grading = computeStudentGradebook(records, weights);
+        const trends = computeSessionTrends(records, weights);
+
+        res.json({
+            dataSource,
+            ...grading,
+            trends
         });
     });
 });
