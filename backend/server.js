@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const db = require('./db');
 const { scanBashScript } = require('./scriptScanner');
+const { computeStudentGradebook, computeSessionTrends } = require('./gradingEngine');
 
 const app = express();
 
@@ -559,6 +560,26 @@ app.post('/api/security/scan-script', (req, res) => {
     return res.json({
         ...report,
         scannedAt: new Date().toISOString()
+    });
+});
+
+// Feature 2: Automated Student Grading & Session Trend Engine API
+app.get('/api/analytics/grading', (req, res) => {
+    const weights = {
+        speed: req.query.speedWeight ?? 40,
+        rpo: req.query.rpoWeight ?? 40,
+        completion: req.query.completionWeight ?? 20
+    };
+
+    fetchAnalyticsRecords((records, dataSource) => {
+        const grading = computeStudentGradebook(records, weights);
+        const trends = computeSessionTrends(records, weights);
+
+        res.json({
+            dataSource,
+            ...grading,
+            trends
+        });
     });
 });
 
