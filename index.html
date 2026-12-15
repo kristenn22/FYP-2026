@@ -110,7 +110,7 @@
                         </article>
                         <article class="summary-card">
                             <div class="summary-icon amber">◷</div>
-                            <div><p>Active exercises</p><strong id="activeExerciseCount">2 <small>running now</small></strong></div>
+                            <div><p>Active tabletop exercises</p><strong id="activeExerciseCount">—</strong></div>
                             <span class="trend neutral" id="activeExerciseStatus">Live</span>
                         </article>
                     </div>
@@ -130,7 +130,30 @@
                                 <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 06</strong><small>192.168.10.106</small></div></div><div class="vm-state offline"><span class="status-dot"></span>Offline</div><span class="vm-time">8 min ago</span><button class="more-button">•••</button></div>
                                 <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 07</strong><small>192.168.10.107</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
                             </div>
-                            <button class="view-all-button">View detailed health report <span>→</span></button>
+                            <button class="view-all-button" id="vmHistoryToggle" type="button" aria-controls="vmHistory" aria-expanded="false">View monitoring history <span>→</span></button>
+                            <section class="vm-history" id="vmHistory" hidden>
+                                <h4>SSH monitoring · Last 24 hours</h4>
+                                <label for="vmHistoryHost">Virtual machine</label>
+                                <select id="vmHistoryHost" disabled></select>
+                                <p id="vmHistoryStatus" role="status"></p>
+                                <div id="vmHistoryDetails" hidden>
+                                    <dl class="vm-history-summary">
+                                        <div><dt>Observed availability</dt><dd id="vmAvailability"></dd></div>
+                                        <div><dt>Observed downtime</dt><dd id="vmDowntime"></dd></div>
+                                        <div><dt>Unknown time</dt><dd id="vmUnknownTime"></dd></div>
+                                    </dl>
+                                    <p>Availability uses consecutive SSH checks with the same result. Gaps and uncertain intervals count as unknown time.</p>
+                                    <h5>Recent observed downtime</h5>
+                                    <ul id="vmOutages"></ul>
+                                    <h5>Recent checks</h5>
+                                    <div class="vm-history-table">
+                                        <table>
+                                            <thead><tr><th scope="col">Checked</th><th scope="col">Address</th><th scope="col">SSH result</th><th scope="col">Boot uptime</th></tr></thead>
+                                            <tbody id="vmHistoryChecks"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </section>
                         </section>
 
                         <aside class="right-column">
@@ -157,25 +180,35 @@
 
     <form id="vmRegistrationForm">
         <div class="input-group">
+            <label for="vmLab">Lab Session</label>
+            <select id="vmLab" required disabled>
+                <option value="">Select a lab session</option>
+            </select>
+        </div>
+        <div class="input-group">
             <label for="vmName">VM Name</label>
             <input type="text" id="vmName"
-                   placeholder="e.g. Student VM 08" required>
+                   placeholder="e.g. Student VM 08" maxlength="100" required>
         </div>
 
         <div class="input-group">
             <label for="vmAddress">IP Address / Hostname</label>
             <input type="text" id="vmAddress"
-                   placeholder="e.g. 192.168.10.108" required>
+                   placeholder="e.g. 192.168.10.108" maxlength="254" required>
         </div>
 
-        <div class="input-group">
-            <label for="vmOS">Operating System</label>
-            <input type="text" id="vmOS"
-                   placeholder="e.g. Ubuntu 24.04" required>
+        <div class="vm-form-actions">
+            <button type="submit" id="vmSave" disabled>Register VM</button>
+            <button type="button" id="vmCancel" hidden>Cancel edit</button>
+            <button type="button" id="vmRemove" hidden>Remove VM</button>
         </div>
-
-        <button type="submit">Register VM</button>
+        <p id="vmRegistrationStatus" role="status"></p>
     </form>
+    <section id="browserVmSection" hidden>
+        <h4>VMs saved in this browser</h4>
+        <p>Review a browser record before registering it in the selected lab.</p>
+        <div id="browserVmList" class="vm-list"></div>
+    </section>
 </section>
 
                     <p class="dashboard-footer">Last updated just now <span>•</span> IncidentLab monitoring service</p>
@@ -191,6 +224,56 @@
                         <button class="primary-button" id="scenariosNewButton"><span>+</span> New incident</button>
                     </div>
                     <div class="scenario-grid" id="scenarioGrid"></div>
+                    <section class="panel tabletop-panel" aria-labelledby="tabletopHeading">
+                        <h3 id="tabletopHeading">Tabletop exercise runs</h3>
+                        <label for="tabletopLab">Lab session</label>
+                        <select id="tabletopLab" disabled></select>
+                        <p id="tabletopStatus" role="status"></p>
+                        <ul id="tabletopRuns"></ul>
+                    </section>
+                    <section class="panel tabletop-panel" aria-labelledby="recoveryHeading">
+                        <h3 id="recoveryHeading">Recovery tracking</h3>
+                        <label for="recoveryRun">Incident run in the selected lab</label>
+                        <select id="recoveryRun" disabled></select>
+                        <p id="recoveryStatus" role="status"></p>
+                        <form id="recoveryForm" hidden>
+                            <fieldset id="recoveryFields">
+                                <legend>Observed recovery details</legend>
+                                <p>Enter times in your local time zone. For tabletop runs, record the exercise observations.</p>
+                                <div class="recovery-fields">
+                                    <div class="input-group">
+                                        <label for="recoveryImpact">Impact started</label>
+                                        <input id="recoveryImpact" type="datetime-local" step="1" required>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="recoveryConfirmed">Recovery confirmed (optional)</label>
+                                        <input id="recoveryConfirmed" type="datetime-local" step="1">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="recoveryBackup">Restored backup time (optional)</label>
+                                        <input id="recoveryBackup" type="datetime-local" step="1" aria-describedby="recoveryEvidenceHelp">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="recoveryEstimate">Estimated data loss in minutes (optional)</label>
+                                        <input id="recoveryEstimate" type="number" min="0" max="2147483647" step="1" aria-describedby="recoveryEvidenceHelp">
+                                    </div>
+                                </div>
+                                <p id="recoveryEvidenceHelp">Use either a confirmed restored backup or an estimate. Leave both blank if data loss is unknown.</p>
+                                <div class="dialog-field">
+                                    <label for="recoveryNotes">Evidence or notes (optional)</label>
+                                    <textarea id="recoveryNotes" maxlength="4000" rows="3"></textarea>
+                                </div>
+                                <button class="dialog-submit" type="submit">Save recovery details</button>
+                            </fieldset>
+                            <h4>Saved recovery assessment</h4>
+                            <dl class="vm-history-summary">
+                                <div><dt>Recovery duration</dt><dd id="recoveryDuration"></dd></div>
+                                <div><dt>Data loss</dt><dd id="recoveryLoss"></dd></div>
+                                <div><dt>RTO</dt><dd id="recoveryRto"></dd></div>
+                                <div><dt>RPO</dt><dd id="recoveryRpo"></dd></div>
+                            </dl>
+                        </form>
+                    </section>
                 </div>
             </div>
         </section>
@@ -225,7 +308,7 @@
                 <p>You can review and edit the script before saving the incident.</p>
             </div>
             <div class="dialog-grid">
-                <div class="dialog-field">
+                <div class="dialog-field" id="scenarioTemplateTarget">
                     <label for="scenarioVm">Target VM</label>
                     <select id="scenarioVm">
                         <option>Student VM 01</option>
@@ -234,6 +317,10 @@
                         <option>Student VM 04</option>
                         <option>Student VM 05</option>
                     </select>
+                </div>
+                <div class="dialog-field" id="scenarioTabletopTarget" hidden>
+                    <label for="scenarioHost">Registered VM in the selected lab</label>
+                    <select id="scenarioHost" disabled></select>
                 </div>
                 <div class="dialog-field">
                     <label for="scenarioDuration">Duration</label>
@@ -246,8 +333,10 @@
                 </div>
             </div>
 
+            <p id="scenarioRunStatus" role="status"></p>
             <div class="dialog-actions">
                 <button type="button" class="dialog-cancel" id="cancelScenario">Cancel</button>
+                <button type="button" class="dialog-cancel" id="saveScenarioEdits" hidden>Save changes</button>
                 <button type="submit" class="dialog-submit" id="scenarioSubmit">Save incident</button>
             </div>
         </form>

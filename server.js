@@ -34,7 +34,7 @@ const mimeTypes = {
 };
 
 function sendJson(response, statusCode, payload) {
-    response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+    response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     response.end(JSON.stringify(payload));
 }
 
@@ -51,6 +51,7 @@ async function generateScript(payload) {
 
     const response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
+        signal: AbortSignal.timeout(30000),
         headers: {
             "Authorization": `Bearer ${apiKey}`,
             "Content-Type": "application/json"
@@ -73,8 +74,8 @@ async function generateScript(payload) {
     });
 
     if (!response.ok) {
-        const details = await response.text();
-        throw new Error(`LLM request failed (${response.status}): ${details}`);
+        await response.body?.cancel();
+        throw new Error("Incident generation provider failed");
     }
 
     const result = await response.json();
@@ -84,28 +85,31 @@ async function generateScript(payload) {
     return script;
 }
 
-const server = http.createServer(async (request, response) => {
-    if (request.method === "POST" && request.url === "/api/generate-script") {
-        let body = "";
-        request.setEncoding("utf8");
-        request.on("data", (chunk) => { body += chunk; });
-        request.on("end", async () => {
-            try {
-                const payload = JSON.parse(body);
-                if (!payload.name || !payload.description) {
-                    sendJson(response, 400, { error: "Name and description are required" });
-                    return;
-                }
-                const script = await generateScript(payload);
-                sendJson(response, 200, { script });
-            } catch (error) {
-                sendJson(response, 503, { error: error.message });
-            }
-        });
-        return;
-    }
+function checkFacultySession(cookie) {
+    if (!cookie) return Promise.resolve(401);
 
-    if (request.method === "GET" && request.url === "/api/vm-status") {
+    return new Promise((resolve) => {
+        const check = http.get({
+            hostname: "127.0.0.1",
+            port: 3000,
+            path: "/api/session",
+            headers: { Cookie: cookie },
+            signal: AbortSignal.timeout(3000)
+        }, (sessionResponse) => {
+            sessionResponse.resume();
+            const status = sessionResponse.statusCode;
+            resolve(status === 200 || status === 401 ? status : 503);
+        });
+        check.on("error", () => resolve(503));
+    });
+}
+
+let activeVMCheck;
+
+function checkVMStatus() {
+    if (activeVMCheck) return activeVMCheck;
+
+    activeVMCheck = new Promise((resolve) => {
         execFile(
             "ssh",
             [
@@ -121,59 +125,124 @@ const server = http.createServer(async (request, response) => {
                 maxBuffer: 4096,
                 windowsHide: true
             },
-            
-        (error, stdout, stderr) => {
+            (error, stdout) => {
+                const information = error ? null : stdout.trim();
+                const logEntry = {
+                    timestamp: new Date().toISOString(),
+                    vm: "incidentlab-vm01",
+                    result: error ? "Unavailable" : "Reachable",
+                    uptime: information
+                };
 
-        const logEntry = {
-            timestamp: new Date().toISOString(),
-            vm: "incidentlab-vm01",
-            result: error ? "Unavailable" : "Reachable",
-            uptime: error ? null : stdout.trim()
-        };
-
-        try {
-            fs.mkdirSync(path.dirname(monitoringLogPath), {
-                recursive: true
-            });
-
-            fs.appendFileSync(
-                monitoringLogPath,
-                JSON.stringify(logEntry) + "\n"
-            );
-        } catch (logError) {
-            console.error("Monitoring log error:", logError.message);
-        }
-
-             if (error) {
-                console.error("VM SSH error:", error.message);
-                console.error("SSH exit code:", error.code);
-                console.error("SSH killed:", error.killed);
-                console.error("SSH signal:", error.signal);
-                console.error("SSH details:", stderr);
-
-                
-                    sendJson(response, 503, {
-                        error: "Unable to retrieve VM status"
-                    });
-                    return;
+                try {
+                    fs.mkdirSync(path.dirname(monitoringLogPath), { recursive: true });
+                    fs.appendFileSync(monitoringLogPath, JSON.stringify(logEntry) + "\n");
+                } catch (logError) {
+                    console.error("Unable to write monitoring log:", logError.code);
                 }
 
-                sendJson(response, 200, {
-                    status: "Online",
-                    information: stdout.trim()
-                });
+                if (error) console.error("VM SSH check failed:", error.code);
+                resolve(information);
             }
         );
+    }).finally(() => { activeVMCheck = undefined; });
+
+    return activeVMCheck;
+}
+
+async function handleGeneration(request, response) {
+    if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        sendJson(response, 415, { error: "Expected application/json" });
         return;
     }
 
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+        bytes += chunk.length;
+        if (bytes > 64 * 1024) {
+            response.setHeader("Connection", "close");
+            sendJson(response, 413, { error: "Incident request is too large" });
+            return;
+        }
+        chunks.push(chunk);
+    }
+
+    let payload;
+    try {
+        payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+        sendJson(response, 400, { error: "Invalid JSON" });
+        return;
+    }
+
+    if (typeof payload?.name !== "string" || !payload.name.trim() ||
+        typeof payload.description !== "string" || !payload.description.trim()) {
+        sendJson(response, 400, { error: "Name and description are required" });
+        return;
+    }
+
+    try {
+        const script = await generateScript(payload);
+        sendJson(response, 200, { script });
+    } catch {
+        sendJson(response, 503, { error: "Incident generation is temporarily unavailable" });
+    }
+}
+
+const server = http.createServer(async (request, response) => {
+    const pathname = request.url.split("?")[0];
+    const apiMethod = pathname === "/api/vm-status" ? "GET" :
+        pathname === "/api/generate-script" ? "POST" : null;
+
+    if (apiMethod) {
+        if (request.method !== apiMethod) {
+            response.setHeader("Allow", apiMethod);
+            sendJson(response, 405, { error: "Method not allowed" });
+            return;
+        }
+
+        const origin = request.headers.origin;
+        if (origin && origin !== `http://${host}:${server.address().port}`) {
+            sendJson(response, 403, { error: "Origin not allowed" });
+            return;
+        }
+
+        const sessionStatus = await checkFacultySession(request.headers.cookie);
+        if (sessionStatus !== 200) {
+            sendJson(response, sessionStatus, {
+                error: sessionStatus === 401 ? "Please log in first" : "Login is temporarily unavailable",
+                code: sessionStatus === 401 ? "SESSION_REQUIRED" : "SESSION_UNAVAILABLE"
+            });
+            return;
+        }
+
+        if (pathname === "/api/generate-script") {
+            try {
+                await handleGeneration(request, response);
+            } catch {
+                if (!response.destroyed && !response.headersSent) {
+                    sendJson(response, 400, { error: "Unable to read incident request" });
+                }
+            }
+            return;
+        }
+
+        const information = await checkVMStatus();
+        if (information === null) {
+            sendJson(response, 503, { error: "Unable to retrieve VM status" });
+        } else {
+            sendJson(response, 200, { status: "Online", information });
+        }
+        return;
+    }
 
     if (request.method !== "GET" && request.method !== "HEAD") {
         sendJson(response, 405, { error: "Method not allowed" });
         return;
     }
 
-    const requestPath = request.url === "/" ? "/index.html" : request.url.split("?")[0];
+    const requestPath = pathname === "/" ? "/index.html" : pathname;
 
     const allowedFiles = new Set([
         "/index.html",
@@ -212,13 +281,7 @@ server.listen(port, host, () => {
     if (process.env.ENABLE_VM_MONITORING === "true") {
         console.log("Background VM monitoring enabled");
 
-        setInterval(() => {
-            http.get("http://" + host + ":" + port + "/api/vm-status", (response) => {
-                response.resume();
-            }).on("error", (error) => {
-                console.error("Background monitoring error:", error.message);
-            });
-        }, 60000);
+        setInterval(checkVMStatus, 60000);
     }
 });
 

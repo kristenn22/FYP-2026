@@ -4,7 +4,7 @@ require('dotenv').config({
     path: require('path').join(__dirname, '.env')
 });
 
-const db = mysql.createConnection({
+const db = mysql.createPool({
     host: 'localhost',
     user: 'root',
     password: process.env.DB_PASSWORD,
@@ -12,12 +12,13 @@ const db = mysql.createConnection({
     port: 3306
 });
 
-db.connect((err) => {
+db.getConnection((err, connection) => {
     if (err) {
         console.error('Database connection failed:', err);
         return;
     }
 
+    connection.release();
     console.log('Connected to IncidentLab database!');
 });
 
