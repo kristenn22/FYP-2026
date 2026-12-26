@@ -1,5 +1,5 @@
 (() => {
-    const ANALYTICS_API_BASE = 'http://localhost:3000';
+    const ANALYTICS_API_BASE = window.location.port === '4173' ? 'http://localhost:3000' : '';
 
     let currentSummary = null;
     let currentRecords = [];

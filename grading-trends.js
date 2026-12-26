@@ -1,5 +1,5 @@
 (() => {
-    const GRADING_API_BASE = 'http://localhost:3000';
+    const GRADING_API_BASE = window.location.port === '4173' ? 'http://localhost:3000' : '';
     const performanceView = document.getElementById('performanceView');
 
     if (!performanceView) {
