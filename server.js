@@ -26,7 +26,7 @@ async function generateScript(payload) {
     const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
     const systemPrompt =
         "You translate faculty incident descriptions into deterministic, safe student exercise scripts. " +
-        "Return only a YAML-like incident script. Include incident, target_vm, duration_minutes, steps, " +
+        "Return only a YAML-like incident script. Include incident, target_vm, steps, " +
         "and source_description. Use defensive investigation tasks and never include destructive commands.";
 
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -45,7 +45,7 @@ async function generateScript(payload) {
                     content:
                         `Incident name: ${payload.name}\n` +
                         `Target VM: ${payload.vm}\n` +
-                        `Duration: ${payload.duration} minutes\n` +
+                        "Exercise duration will be selected when the incident is launched.\n" +
                         `Plain-English description:\n${payload.description}`
                 }
             ]

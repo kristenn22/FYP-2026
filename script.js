@@ -58,6 +58,7 @@ const scenarioName = document.getElementById("scenarioName");
 const scenarioDescription = document.getElementById("scenarioDescription");
 const scenarioVm = document.getElementById("scenarioVm");
 const scenarioDuration = document.getElementById("scenarioDuration");
+const scenarioDurationField = document.getElementById("scenarioDurationField");
 const scenarioScript = document.getElementById("scenarioScript");
 const generatedScriptField = document.getElementById("generatedScriptField");
 const generateScriptButton = document.getElementById("generateScriptButton");
@@ -119,7 +120,7 @@ function renderSavedScenarios() {
         description.textContent = scenario.description;
         const meta = document.createElement("div");
         meta.className = "scenario-meta";
-        meta.textContent = `${scenario.vm} • ${scenario.duration} minutes`;
+        meta.textContent = scenario.vm;
         content.append(title, description, meta);
 
         if (scenario.script) {
@@ -163,7 +164,8 @@ function openScenario(mode, scenario = null) {
     scenarioName.value = scenario?.name || "";
     scenarioDescription.value = scenario?.description || "";
     scenarioVm.value = scenario?.vm || "Student VM 01";
-    scenarioDuration.value = scenario?.duration || "60";
+    scenarioDuration.value = "60";
+    scenarioDurationField.hidden = mode !== "reuse";
     scenarioScript.value = scenario?.script || "";
     generatedScriptField.hidden = !scenario?.script;
     generationStatus.textContent = "";
@@ -190,7 +192,7 @@ scenarioDialog.addEventListener("click", (event) => {
     if (event.target === scenarioDialog) closeScenarioDialog();
 });
 
-function createLocalIncidentScript(name, description, vm, duration) {
+function createLocalIncidentScript(name, description, vm) {
     const text = description.toLowerCase();
     const tasks = [];
 
@@ -214,7 +216,6 @@ function createLocalIncidentScript(name, description, vm, duration) {
     return [
         `incident: "${name}"`,
         `target_vm: "${vm}"`,
-        `duration_minutes: ${duration}`,
         "steps:",
         ...tasks.map((task, index) => `  - step_${index + 1}: "${task}"`),
         '  - step_' + (tasks.length + 1) + ': "Submit findings and mitigation actions"',
@@ -245,8 +246,7 @@ async function generateIncidentScript() {
             body: JSON.stringify({
                 name,
                 description,
-                vm: scenarioVm.value,
-                duration: scenarioDuration.value
+                vm: scenarioVm.value
             })
         });
 
@@ -260,8 +260,7 @@ async function generateIncidentScript() {
         scenarioScript.value = createLocalIncidentScript(
             name,
             description,
-            scenarioVm.value,
-            scenarioDuration.value
+            scenarioVm.value
         );
         generationStatus.textContent =
             "LLM service unavailable; a local starter script was generated.";
@@ -282,7 +281,6 @@ scenarioForm.addEventListener("submit", (event) => {
         name: scenarioName.value.trim(),
         description: scenarioDescription.value.trim(),
         vm: scenarioVm.value,
-        duration: scenarioDuration.value,
         script: scenarioScript.value.trim()
     };
 
@@ -309,6 +307,16 @@ scenarioForm.addEventListener("submit", (event) => {
     renderSavedScenarios();
     closeScenarioDialog();
 
+    const exerciseDuration = scenarioDuration.value;
+    let durationSaved = true;
+    try {
+        saveVMExerciseDuration(scenario.vm, exerciseDuration);
+        displayVMExerciseDurations();
+    } catch (error) {
+        durationSaved = false;
+        console.error("Could not save the VM exercise duration.", error);
+    }
+
     const activeCount = document.getElementById("activeExerciseCount");
     const activityList = document.querySelector(".activity-list");
     const currentCount = Number.parseInt(activeCount.textContent, 10) || 0;
@@ -331,7 +339,9 @@ scenarioForm.addEventListener("submit", (event) => {
     activityContent.append(activityTitle, activityDescription, activityTime);
     activityItem.append(marker, activityContent);
     activityList.prepend(activityItem);
-    showToast(`"${scenario.name}" launched on ${scenario.vm}`);
+    showToast(durationSaved
+        ? `"${scenario.name}" launched on ${scenario.vm} for ${exerciseDuration} minutes`
+        : `Launched on ${scenario.vm}, but its monitoring duration could not be saved`);
 });
 
 document.querySelectorAll(".nav-item").forEach((navItem) => {
@@ -359,8 +369,10 @@ document.querySelectorAll(".nav-item").forEach((navItem) => {
 const vmForm = document.getElementById("vmRegistrationForm");
 const vmList = document.querySelector(".vm-list");
 const vmCount = document.querySelector(".summary-card strong").firstChild;
+const vmCheckedCount = document.getElementById("vmCheckedCount");
 const vmStorageKey = "incidentlabVMs";
 const legacyVMStorageKey = "incidentlabVMRows";
+const vmDurationStorageKey = "incidentlabVMDurations";
 const demoVMAddresses = Array.from(vmList.querySelectorAll(".vm-name small"), (address) =>
     vmAddressKey(address.textContent)
 );
@@ -445,6 +457,56 @@ function saveRegisteredVMs(vms) {
     localStorage.setItem(vmStorageKey, JSON.stringify(vms));
 }
 
+function readVMExerciseDurations() {
+    const savedDurations = localStorage.getItem(vmDurationStorageKey);
+    if (savedDurations === null) return {};
+
+    const durations = JSON.parse(savedDurations);
+    if (!durations || typeof durations !== "object" || Array.isArray(durations) ||
+        Object.values(durations).some((entry) =>
+            !entry || !Number.isInteger(entry.minutes) || entry.minutes < 1
+        )) {
+        throw new Error("Invalid saved VM exercise durations.");
+    }
+    return durations;
+}
+
+function saveVMExerciseDuration(vmName, minutes) {
+    const durations = readVMExerciseDurations();
+    durations[vmName] = { minutes: Number(minutes) };
+    localStorage.setItem(vmDurationStorageKey, JSON.stringify(durations));
+}
+
+function displayVMExerciseDurations() {
+    const durations = readVMExerciseDurations();
+    for (const row of vmList.querySelectorAll(".vm-row")) {
+        const name = row.querySelector(".vm-name strong")?.textContent;
+        const duration = row.querySelector(".vm-duration");
+        const saved = durations[name];
+        if (duration) duration.textContent = saved ? `${saved.minutes} min` : "Not set";
+    }
+}
+
+function refreshScenarioVMOptions() {
+    const selectedVM = scenarioVm.value;
+    const options = Array.from(vmList.querySelectorAll(".vm-row"), (row) => {
+        const name = row.querySelector(".vm-name strong")?.textContent;
+        const address = row.querySelector(".vm-address-link")?.textContent;
+        return { name, address };
+    }).filter((vm) => vm.name);
+
+    scenarioVm.replaceChildren(...options.map((vm) => {
+        const option = document.createElement("option");
+        option.value = vm.name;
+        option.textContent = vm.address ? `${vm.name} (${vm.address})` : vm.name;
+        return option;
+    }));
+
+    if (options.some((vm) => vm.name === selectedVM)) {
+        scenarioVm.value = selectedVM;
+    }
+}
+
 function createVMRow(vm) {
     const row = document.createElement("div");
     row.className = "vm-row";
@@ -462,23 +524,32 @@ function createVMRow(vm) {
     name.textContent = vm.name;
 
     const address = document.createElement("small");
-    address.textContent = vm.address + " | " + vm.os;
+    const addressLink = document.createElement("a");
+    addressLink.className = "vm-address-link";
+    addressLink.href = `http://${vm.address}`;
+    addressLink.target = "_blank";
+    addressLink.rel = "noopener noreferrer";
+    addressLink.textContent = vm.address;
+    address.append(addressLink, document.createTextNode(" | " + vm.os));
 
     const monitoringInfo = document.createElement("small");
-monitoringInfo.className = "vm-monitoring-info";
-monitoringInfo.textContent =
-    "Uptime: Awaiting monitoring | Downtime: Awaiting monitoring";
+        monitoringInfo.className = "vm-monitoring-info";
+        monitoringInfo.textContent = "Health check: Not configured";
 
-nameText.append(name, address, monitoringInfo);
+        nameText.append(name, address, monitoringInfo);
     details.append(icon, nameText);
 
     const status = document.createElement("div");
-    status.className = "vm-state";
+    status.className = "vm-state unchecked";
     status.textContent = "Not checked";
+
+    const duration = document.createElement("span");
+    duration.className = "vm-duration";
+    duration.textContent = "Not set";
 
     const lastCheck = document.createElement("span");
     lastCheck.className = "vm-time";
-    lastCheck.textContent = "Pending";
+    lastCheck.textContent = "Never";
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
@@ -487,7 +558,7 @@ nameText.append(name, address, monitoringInfo);
     removeButton.title = "Remove this VM";
     removeButton.setAttribute("aria-label", "Remove " + vm.name);
 
-    row.append(details, status, lastCheck, removeButton);
+    row.append(details, status, duration, lastCheck, removeButton);
     return row;
 }
 
@@ -510,7 +581,10 @@ function displayRegisteredVMs(vms) {
         row.remove();
     }
 
-    vmCount.textContent = (demoVMAddresses.length + vms.length) + " ";
+    const totalVMs = demoVMAddresses.length + vms.length;
+    vmCount.textContent = totalVMs + " ";
+    vmCheckedCount.textContent = `of ${totalVMs} checked`;
+    refreshScenarioVMOptions();
 }
 
 vmForm.addEventListener("submit", function (event) {
@@ -575,6 +649,12 @@ try {
 } catch (error) {
     console.error("Could not load registered VMs.", error);
     alert("Could not load registered VMs. Your saved data was left in browser storage.");
+}
+try {
+    displayVMExerciseDurations();
+} catch (error) {
+    console.error("Could not load VM exercise durations.", error);
+    alert("Could not load saved monitoring durations.");
 }
 renderSavedScenarios();
 

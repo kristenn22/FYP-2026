@@ -323,7 +323,7 @@ app.get('/test-db', (req, res) => {
     });
 });
 
-// Task 1: Performance measurement & metrics summary
+// Task 1: Analytics metrics summary
 app.get('/api/analytics/summary', (req, res) => {
     fetchAnalyticsRecords((records, dataSource) => {
         res.json({

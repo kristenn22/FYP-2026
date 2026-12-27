@@ -8,7 +8,7 @@
 
     const overviewView = document.getElementById('overviewView');
     const scenariosView = document.getElementById('scenariosView');
-    const performanceView = document.getElementById('performanceView');
+    const analyticsView = document.getElementById('analyticsView');
     const navItems = document.querySelectorAll('.sidebar .nav-item');
 
     const searchInput = document.getElementById('analyticsSearchInput');
@@ -29,13 +29,14 @@
         setTimeout(() => toast.classList.remove('show'), 2800);
     }
 
-    function openPerformanceView() {
+    function openAnalyticsView() {
         if (overviewView) overviewView.hidden = true;
         if (scenariosView) scenariosView.hidden = true;
-        if (performanceView) performanceView.hidden = false;
+        if (analyticsView) analyticsView.hidden = false;
+        document.title = 'IncidentLab | Analytics';
 
         navItems.forEach((item) => {
-            item.classList.toggle('active', item.getAttribute('href') === '#performance');
+            item.classList.toggle('active', item.getAttribute('href') === '#analytics');
         });
 
         loadAnalyticsData();
@@ -47,12 +48,12 @@
             'click',
             (event) => {
                 const target = item.getAttribute('href');
-                if (target === '#performance') {
+                if (target === '#analytics') {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    openPerformanceView();
-                } else if (performanceView) {
-                    performanceView.hidden = true;
+                    openAnalyticsView();
+                } else if (analyticsView) {
+                    analyticsView.hidden = true;
                 }
             },
             true
@@ -62,7 +63,7 @@
     const dashboardHome = document.getElementById('dashboardHome');
     if (dashboardHome) {
         dashboardHome.addEventListener('click', () => {
-            if (performanceView) performanceView.hidden = true;
+            if (analyticsView) analyticsView.hidden = true;
         });
     }
 
@@ -376,10 +377,10 @@
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `incidentlab-performance-report-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.download = `incidentlab-analytics-report-${new Date().toISOString().slice(0, 10)}.csv`;
         link.click();
         URL.revokeObjectURL(url);
-        showToastMessage('CSV performance report downloaded.');
+        showToastMessage('CSV analytics report downloaded.');
     }
 
     // Export PDF
@@ -395,7 +396,7 @@
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(18);
-        doc.text('IncidentLab — Performance & Recovery Report', 14, 18);
+        doc.text('IncidentLab — Analytics & Recovery Report', 14, 18);
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
@@ -442,8 +443,8 @@
             y += 7;
         });
 
-        doc.save(`incidentlab-performance-report-${new Date().toISOString().slice(0, 10)}.pdf`);
-        showToastMessage('PDF performance report downloaded.');
+        doc.save(`incidentlab-analytics-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+        showToastMessage('PDF analytics report downloaded.');
     }
 
     if (searchInput) searchInput.addEventListener('input', loadAnalyticsData);
