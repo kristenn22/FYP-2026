@@ -8,6 +8,7 @@ function showDashboard() {
     loginView.hidden = true;
     dashboardView.hidden = false;
     document.title = "IncidentLab | Overview";
+    checkAllVMHealth();
 }
 
 function showLogin() {
@@ -368,11 +369,18 @@ document.querySelectorAll(".nav-item").forEach((navItem) => {
 
 const vmForm = document.getElementById("vmRegistrationForm");
 const vmList = document.querySelector(".vm-list");
+const vmDetailsDialog = document.getElementById("vmDetailsDialog");
 const vmCount = document.querySelector(".summary-card strong").firstChild;
+const vmStatusCount = document.getElementById("vmStatusCount");
 const vmCheckedCount = document.getElementById("vmCheckedCount");
+const vmMonitoringStatus = document.getElementById("vmMonitoringStatus");
+const vmLastCheckSummary = document.getElementById("vmLastCheckSummary");
+const refreshVMStatusButton = document.getElementById("refreshVMStatusButton");
 const vmStorageKey = "incidentlabVMs";
 const legacyVMStorageKey = "incidentlabVMRows";
 const vmDurationStorageKey = "incidentlabVMDurations";
+const vmMonitoringApiBase = "http://localhost:3000";
+let vmHealthCheckInProgress = false;
 const demoVMAddresses = Array.from(vmList.querySelectorAll(".vm-name small"), (address) =>
     vmAddressKey(address.textContent)
 );
@@ -487,6 +495,133 @@ function displayVMExerciseDurations() {
     }
 }
 
+function updateVMHealthSummary() {
+    const rows = Array.from(vmList.querySelectorAll(".vm-row"));
+    const checkedRows = rows.filter((row) =>
+        row.dataset.vmStatus === "up" || row.dataset.vmStatus === "unavailable"
+    );
+    const runningCount = checkedRows.filter((row) => row.dataset.vmStatus === "up").length;
+
+    vmStatusCount.textContent = String(checkedRows.length);
+    vmCheckedCount.textContent = `of ${rows.length} checked`;
+    if (checkedRows.length < rows.length) {
+        vmMonitoringStatus.textContent = checkedRows.length ? "Checks incomplete" : "Checking...";
+    } else {
+        const unavailableCount = checkedRows.length - runningCount;
+        vmMonitoringStatus.textContent = unavailableCount
+            ? `${runningCount} running · ${unavailableCount} unavailable`
+            : `${runningCount} running`;
+    }
+
+    const lastCheckedAt = checkedRows
+        .map((row) => Date.parse(row.dataset.checkedAt || ""))
+        .filter(Number.isFinite)
+        .sort((a, b) => b - a)[0];
+    vmLastCheckSummary.textContent = lastCheckedAt
+        ? `Last checked ${new Date(lastCheckedAt).toLocaleTimeString()}`
+        : "Waiting for first check";
+}
+
+function setVMHealthStatus(row, status, label, checkedAt) {
+    const state = row.querySelector(".vm-state");
+    const statusClass = status === "up" ? "healthy"
+        : status === "unavailable" ? "offline"
+            : status === "not-monitored" ? "unchecked" : "warning";
+    state.className = `vm-state ${statusClass}`;
+    const dot = document.createElement("span");
+    dot.className = "status-dot";
+    state.replaceChildren(dot, document.createTextNode(label));
+    row.dataset.vmStatus = status;
+
+    if (checkedAt) {
+        row.dataset.checkedAt = checkedAt;
+        const lastCheck = row.querySelector(".vm-time");
+        if (lastCheck) lastCheck.textContent = new Date(checkedAt).toLocaleTimeString();
+    }
+    updateVMHealthSummary();
+}
+
+async function checkVMHealth(row) {
+    if (row.dataset.monitoringEnabled !== "true") {
+        setVMHealthStatus(row, "not-monitored", "Not monitored");
+        return;
+    }
+
+    const address = row.querySelector(".vm-address-link")?.textContent.trim();
+    if (!address) {
+        setVMHealthStatus(row, "check-failed", "Missing address");
+        return;
+    }
+
+    setVMHealthStatus(row, "checking", "Checking...");
+    try {
+        const response = await fetch(
+            `${vmMonitoringApiBase}/api/vm-status?address=${encodeURIComponent(address)}`,
+            { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(result.error || "VM health check failed.");
+        }
+        if (result.address !== address ||
+            (result.status !== "up" && result.status !== "unavailable") ||
+            !Number.isFinite(Date.parse(result.checkedAt))) {
+            throw new Error("The VM health-check response was invalid.");
+        }
+
+        setVMHealthStatus(
+            row,
+            result.status,
+            result.status === "up" ? "Running" : "Unavailable",
+            result.checkedAt
+        );
+    } catch (error) {
+        console.error(`Could not check VM availability for ${address}.`, error);
+        const statusLabel = error instanceof TypeError ? "API unavailable" : "Check failed";
+        setVMHealthStatus(row, "check-failed", statusLabel, new Date().toISOString());
+        row.querySelector(".vm-state").title = error instanceof TypeError
+            ? "Monitoring backend is not reachable. Start it with npm start."
+            : error.message;
+    }
+}
+
+async function checkAllVMHealth() {
+    if (dashboardView.hidden || overviewView.hidden || vmHealthCheckInProgress) return;
+
+    vmHealthCheckInProgress = true;
+    refreshVMStatusButton.disabled = true;
+    refreshVMStatusButton.textContent = "Checking...";
+    try {
+        const rows = Array.from(vmList.querySelectorAll(".vm-row"));
+        await Promise.all(rows.map((row) => checkVMHealth(row)));
+    } finally {
+        refreshVMStatusButton.disabled = false;
+        refreshVMStatusButton.innerHTML = 'Refresh status <span>↻</span>';
+        vmHealthCheckInProgress = false;
+    }
+}
+
+function showVMDetails(row, addressLink) {
+    const vmName = row.querySelector(".vm-name strong")?.textContent || "Virtual machine";
+    const addressDetails = row.querySelector(".vm-name small")?.textContent || "";
+    const osSeparator = addressDetails.indexOf(" | ");
+    const operatingSystem = osSeparator >= 0
+        ? addressDetails.slice(osSeparator + 3)
+        : "Not provided";
+
+    document.getElementById("vmDetailsTitle").textContent = vmName;
+    document.getElementById("vmDetailsAddress").textContent = addressLink.textContent;
+    document.getElementById("vmDetailsStatus").textContent =
+        row.querySelector(".vm-state")?.textContent.trim() || "Unknown";
+    document.getElementById("vmDetailsDuration").textContent =
+        row.querySelector(".vm-duration")?.textContent || "Not set";
+    document.getElementById("vmDetailsLastCheck").textContent =
+        row.querySelector(".vm-time")?.textContent || "Never";
+    document.getElementById("vmDetailsOS").textContent = operatingSystem;
+
+    vmDetailsDialog.showModal();
+}
+
 function refreshScenarioVMOptions() {
     const selectedVM = scenarioVm.value;
     const options = Array.from(vmList.querySelectorAll(".vm-row"), (row) => {
@@ -533,10 +668,10 @@ function createVMRow(vm) {
     address.append(addressLink, document.createTextNode(" | " + vm.os));
 
     const monitoringInfo = document.createElement("small");
-        monitoringInfo.className = "vm-monitoring-info";
-        monitoringInfo.textContent = "Health check: Not configured";
+    monitoringInfo.className = "vm-monitoring-info";
+    monitoringInfo.textContent = "Health check: Not configured";
 
-        nameText.append(name, address, monitoringInfo);
+    nameText.append(name, address, monitoringInfo);
     details.append(icon, nameText);
 
     const status = document.createElement("div");
@@ -583,7 +718,7 @@ function displayRegisteredVMs(vms) {
 
     const totalVMs = demoVMAddresses.length + vms.length;
     vmCount.textContent = totalVMs + " ";
-    vmCheckedCount.textContent = `of ${totalVMs} checked`;
+    updateVMHealthSummary();
     refreshScenarioVMOptions();
 }
 
@@ -618,6 +753,7 @@ vmForm.addEventListener("submit", function (event) {
         saveRegisteredVMs(updatedVMs);
         displayRegisteredVMs(updatedVMs);
         vmForm.reset();
+        checkAllVMHealth();
         alert("VM added successfully!");
     } catch (error) {
         console.error(error);
@@ -626,6 +762,14 @@ vmForm.addEventListener("submit", function (event) {
 });
 
 vmList.addEventListener("click", function (event) {
+    const addressLink = event.target.closest(".vm-address-link");
+    if (addressLink) {
+        event.preventDefault();
+        const row = addressLink.closest(".vm-row");
+        if (row) showVMDetails(row, addressLink);
+        return;
+    }
+
     const button = event.target.closest(".vm-remove-button");
     const row = button?.closest(".vm-row[data-vm-id]");
     if (!row || !confirm("Are you sure you want to remove this VM?")) {
@@ -644,12 +788,22 @@ vmList.addEventListener("click", function (event) {
     }
 });
 
+document.getElementById("closeVMDetails").addEventListener("click", () => vmDetailsDialog.close());
+document.getElementById("dismissVMDetails").addEventListener("click", () => vmDetailsDialog.close());
+
 try {
     displayRegisteredVMs(loadRegisteredVMs());
 } catch (error) {
     console.error("Could not load registered VMs.", error);
     alert("Could not load registered VMs. Your saved data was left in browser storage.");
 }
+
+refreshVMStatusButton.addEventListener("click", checkAllVMHealth);
+checkAllVMHealth();
+window.setInterval(() => {
+    if (!document.hidden) checkAllVMHealth();
+}, 30000);
+
 try {
     displayVMExerciseDurations();
 } catch (error) {

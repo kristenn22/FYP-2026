@@ -104,8 +104,8 @@
                         </article>
                         <article class="summary-card">
                             <div class="summary-icon green">✓</div>
-                            <div><p>Health checks</p><strong>0 <small id="vmCheckedCount">of 2 checked</small></strong></div>
-                            <span class="trend neutral">Not configured</span>
+                            <div><p>Health checks</p><strong><span id="vmStatusCount">0</span> <small id="vmCheckedCount">of 2 checked</small></strong></div>
+                            <span class="trend neutral" id="vmMonitoringStatus">Checking...</span>
                         </article>
                         <article class="summary-card">
                             <div class="summary-icon amber">◷</div>
@@ -117,13 +117,13 @@
                     <div class="content-grid">
                         <section class="panel vm-panel" id="overview">
                             <div class="panel-heading">
-                                <div><h3>VM environments</h3><p>Registered machines and latest health-check status</p></div>
-                                <button class="filter-button">All environments <span>⌄</span></button>
+                                <div><h3>VM environments</h3><p>VM availability based on ICMP ping checks</p></div>
+                                <button class="filter-button" id="refreshVMStatusButton" type="button">Refresh status <span>↻</span></button>
                             </div>
                             <div class="vm-list">
                                 <div class="vm-list-header" aria-hidden="true"><span>Machine</span><span>Status</span><span>Exercise duration</span><span>Last check</span><span></span></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 01</strong><small><a class="vm-address-link" href="http://202.166.47.249" target="_blank" rel="noopener noreferrer">202.166.47.249</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 01">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 02</strong><small><a class="vm-address-link" href="http://70.153.146.236" target="_blank" rel="noopener noreferrer">70.153.146.236</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 02">•••</button></div>
+                                <div class="vm-row" data-monitoring-enabled="true"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 01</strong><small><a class="vm-address-link" href="http://202.166.47.249" target="_blank" rel="noopener noreferrer">202.166.47.249</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 01">•••</button></div>
+                                <div class="vm-row" data-monitoring-enabled="true"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 02</strong><small><a class="vm-address-link" href="http://70.153.146.236" target="_blank" rel="noopener noreferrer">70.153.146.236</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 02">•••</button></div>
                             </div>
                             <button class="view-all-button">View detailed health report <span>→</span></button>
                         </section>
@@ -132,7 +132,7 @@
                             <section class="panel activity-panel">
                                 <div class="panel-heading"><div><h3>Live activity</h3><p>Latest platform events</p></div><span class="live-pill"><span class="status-dot"></span> Live</span></div>
                                 <div class="activity-list">
-                                    <div class="activity-item"><span class="activity-marker amber"></span><div><strong>Health checks not configured</strong><p>VMs are registered, but their connectivity has not been tested.</p><small>Awaiting configuration</small></div></div>
+                                    <div class="activity-item"><span class="activity-marker amber"></span><div><strong>VM health monitoring</strong><p>Availability is checked using ICMP ping.</p><small id="vmLastCheckSummary">Waiting for first check</small></div></div>
                                 </div>
                             </section>
                             <section class="panel quick-panel">
@@ -407,6 +407,29 @@
                 <button type="submit" class="dialog-submit" id="scenarioSubmit">Save incident</button>
             </div>
         </form>
+    </dialog>
+
+    <dialog class="scenario-dialog vm-details-dialog" id="vmDetailsDialog" aria-labelledby="vmDetailsTitle">
+        <div class="vm-details-content">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow">VM MONITORING</p>
+                    <h2 id="vmDetailsTitle">Virtual machine details</h2>
+                </div>
+                <button type="button" class="dialog-close" id="closeVMDetails" aria-label="Close">×</button>
+            </div>
+            <dl class="vm-details-list">
+                <div><dt>Public IP / hostname</dt><dd id="vmDetailsAddress"></dd></div>
+                <div><dt>Health status</dt><dd id="vmDetailsStatus"></dd></div>
+                <div><dt>Exercise duration</dt><dd id="vmDetailsDuration"></dd></div>
+                <div><dt>Last health check</dt><dd id="vmDetailsLastCheck"></dd></div>
+                <div><dt>Operating system</dt><dd id="vmDetailsOS"></dd></div>
+            </dl>
+            <p class="vm-details-note">Availability is based on ICMP ping. A firewall that blocks ping can make a running VM appear unavailable.</p>
+            <div class="dialog-actions">
+                <button type="button" class="dialog-cancel" id="dismissVMDetails">Close</button>
+            </div>
+        </div>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

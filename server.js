@@ -65,6 +65,8 @@ async function generateScript(payload) {
 }
 
 const server = http.createServer(async (request, response) => {
+    const requestUrl = new URL(request.url, `http://${host}:${port}`);
+
     if (request.method === "POST" && request.url === "/api/generate-script") {
         let body = "";
         request.setEncoding("utf8");
