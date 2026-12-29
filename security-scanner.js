@@ -1,5 +1,5 @@
 (() => {
-    const SECURITY_API_BASE = 'http://localhost:3000';
+    window.location.port === '4173' ? 'http://localhost:3000' : ''
 
     const scenarioForm = document.getElementById('scenarioForm');
     const scenarioScript = document.getElementById('scenarioScript');
