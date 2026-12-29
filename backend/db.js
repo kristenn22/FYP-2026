@@ -5,11 +5,14 @@ require('dotenv').config({
 });
 
 const db = mysql.createConnection({
-    host: 'localhost',
-    user: 'root',
+    host: process.env.DB_HOST || 'localhost',
+    user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD,
-    database: 'incidentlab',
-    port: 3306
+    database: process.env.DB_NAME || 'incidentlab',
+    port: Number(process.env.DB_PORT || 3306),
+    ssl: process.env.DB_SSL === 'true'
+        ? { rejectUnauthorized: true }
+        : undefined
 });
 
 db.connect((err) => {

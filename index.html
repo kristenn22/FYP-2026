@@ -73,7 +73,7 @@
                             <a class="nav-item" href="#vm-registration" id="vmRegistrationLink"><span class="nav-icon">▣</span> VM Registration</a>
                             <a class="nav-item" href="#scenarios"><span class="nav-icon">◈</span> Scenarios</a>
                             <a class="nav-item" href="#incidents"><span class="nav-icon">⚠</span> Incident Management</a>
-                            <a class="nav-item" href="#performance"><span class="nav-icon">⌁</span> Performance</a>
+                            <a class="nav-item" href="#analytics"><span class="nav-icon">⌁</span> Analytics</a>
                         </nav>
                     </div>
                     <div class="sidebar-bottom">
@@ -99,35 +99,31 @@
                     <div class="summary-grid">
                         <article class="summary-card">
                             <div class="summary-icon blue">▦</div>
-                            <div><p>Virtual machines</p><strong>7 <small>configured</small></strong></div>
+                            <div><p>Virtual machines</p>                            <strong>2 <small>configured</small></strong></div>
                             <span class="trend">100%</span>
                         </article>
                         <article class="summary-card">
                             <div class="summary-icon green">✓</div>
-                            <div><p>Healthy systems</p><strong>5 <small>of 7 online</small></strong></div>
-                            <span class="trend">+1 today</span>
+                            <div><p>Health checks</p><strong><span id="vmStatusCount">0</span> <small id="vmCheckedCount">of 2 checked</small></strong></div>
+                            <span class="trend neutral" id="vmMonitoringStatus">Checking...</span>
                         </article>
                         <article class="summary-card">
                             <div class="summary-icon amber">◷</div>
-                            <div><p>Active exercises</p><strong id="activeExerciseCount">2 <small>running now</small></strong></div>
-                            <span class="trend neutral" id="activeExerciseStatus">Live</span>
+                            <div><p>Active exercises</p><strong id="activeExerciseCount">0 <small>running now</small></strong></div>
+                            <span class="trend neutral" id="activeExerciseStatus">None</span>
                         </article>
                     </div>
 
                     <div class="content-grid">
                         <section class="panel vm-panel" id="overview">
                             <div class="panel-heading">
-                                <div><h3>VM environments</h3><p>Real-time student machine health</p></div>
-                                <button class="filter-button">All environments <span>⌄</span></button>
+                                <div><h3>VM environments</h3><p>VM availability based on ICMP ping checks</p></div>
+                                <button class="filter-button" id="refreshVMStatusButton" type="button">Refresh status <span>↻</span></button>
                             </div>
                             <div class="vm-list">
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 01</strong><small>192.168.10.101</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 02</strong><small>192.168.10.102</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 03</strong><small>192.168.10.103</small></div></div><div class="vm-state warning"><span class="status-dot"></span>Recovering</div><span class="vm-time">2 min ago</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 04</strong><small>192.168.10.104</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 05</strong><small>192.168.10.105</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 06</strong><small>192.168.10.106</small></div></div><div class="vm-state offline"><span class="status-dot"></span>Offline</div><span class="vm-time">8 min ago</span><button class="more-button">•••</button></div>
-                                <div class="vm-row"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 07</strong><small>192.168.10.107</small></div></div><div class="vm-state healthy"><span class="status-dot"></span>Healthy</div><span class="vm-time">Just now</span><button class="more-button">•••</button></div>
+                                <div class="vm-list-header" aria-hidden="true"><span>Machine</span><span>Status</span><span>Exercise duration</span><span>Last check</span><span></span></div>
+                                <div class="vm-row" data-monitoring-enabled="true"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 01</strong><small><a class="vm-address-link" href="http://202.166.47.249" target="_blank" rel="noopener noreferrer">202.166.47.249</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 01">•••</button></div>
+                                <div class="vm-row" data-monitoring-enabled="true"><div class="vm-name"><span class="vm-icon">VM</span><div><strong>Student VM 02</strong><small><a class="vm-address-link" href="http://70.153.146.236" target="_blank" rel="noopener noreferrer">70.153.146.236</a></small></div></div><div class="vm-state unchecked"><span class="status-dot"></span>Not checked</div><span class="vm-duration">Not set</span><span class="vm-time">Never</span><button class="more-button" aria-label="More options for Student VM 02">•••</button></div>
                             </div>
                             <button class="view-all-button">View detailed health report <span>→</span></button>
                         </section>
@@ -136,9 +132,7 @@
                             <section class="panel activity-panel">
                                 <div class="panel-heading"><div><h3>Live activity</h3><p>Latest platform events</p></div><span class="live-pill"><span class="status-dot"></span> Live</span></div>
                                 <div class="activity-list">
-                                    <div class="activity-item"><span class="activity-marker blue"></span><div><strong>Scenario completed</strong><p>Student VM 02 submitted a response</p><small>3 minutes ago</small></div></div>
-                                    <div class="activity-item"><span class="activity-marker amber"></span><div><strong>Health check warning</strong><p>Student VM 03 is recovering</p><small>5 minutes ago</small></div></div>
-                                    <div class="activity-item"><span class="activity-marker red"></span><div><strong>VM disconnected</strong><p>Student VM 06 stopped responding</p><small>8 minutes ago</small></div></div>
+                                    <div class="activity-item"><span class="activity-marker amber"></span><div><strong>VM health monitoring</strong><p>Availability is checked using ICMP ping.</p><small id="vmLastCheckSummary">Waiting for first check</small></div></div>
                                 </div>
                             </section>
                             <section class="panel quick-panel">
@@ -193,11 +187,11 @@
                     <div class="scenario-grid" id="scenarioGrid"></div>
                 </div>
 
-                <div class="dashboard-content performance-page" id="performanceView" hidden>
+                <div class="dashboard-content analytics-page" id="analyticsView" hidden>
                     <div class="page-heading">
                         <div>
                             <p class="eyebrow">INCIDENT MONITORING &amp; ANALYTICS</p>
-                            <h2>Performance, Alerts &amp; Recovery Statistics</h2>
+                            <h2>Analytics, Alerts &amp; Recovery Statistics</h2>
                             <p>Track VM downtime, Mean Time to Recover (MTTR), automated RPO alerts, and export reports.</p>
                         </div>
                         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -219,13 +213,8 @@
                             <div>
                                 <label for="runVmSelect" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Target VM</label>
                                 <select id="runVmSelect" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px;">
-                                    <option value="Student VM 01|192.168.10.101">Student VM 01 (192.168.10.101)</option>
-                                    <option value="Student VM 02|192.168.10.102">Student VM 02 (192.168.10.102)</option>
-                                    <option value="Student VM 03|192.168.10.103">Student VM 03 (192.168.10.103)</option>
-                                    <option value="Student VM 04|192.168.10.104">Student VM 04 (192.168.10.104)</option>
-                                    <option value="Student VM 05|192.168.10.105">Student VM 05 (192.168.10.105)</option>
-                                    <option value="Student VM 06|192.168.10.106">Student VM 06 (192.168.10.106)</option>
-                                    <option value="Student VM 07|192.168.10.107">Student VM 07 (192.168.10.107)</option>
+                                    <option value="Student VM 01|202.166.47.249">Student VM 01 (202.166.47.249)</option>
+                                    <option value="Student VM 02|70.153.146.236">Student VM 02 (70.153.146.236)</option>
                                 </select>
                             </div>
                             <div>
@@ -397,16 +386,13 @@
             <div class="dialog-grid">
                 <div class="dialog-field">
                     <label for="scenarioVm">Target VM</label>
-                    <select id="scenarioVm">
+                    <select id="scenarioVm" required>
                         <option>Student VM 01</option>
                         <option>Student VM 02</option>
-                        <option>Student VM 03</option>
-                        <option>Student VM 04</option>
-                        <option>Student VM 05</option>
                     </select>
                 </div>
-                <div class="dialog-field">
-                    <label for="scenarioDuration">Duration</label>
+                <div class="dialog-field" id="scenarioDurationField" hidden>
+                    <label for="scenarioDuration">How long do you want to bring up the machine for?</label>
                     <select id="scenarioDuration">
                         <option value="30">30 minutes</option>
                         <option value="60" selected>60 minutes</option>
@@ -421,6 +407,29 @@
                 <button type="submit" class="dialog-submit" id="scenarioSubmit">Save incident</button>
             </div>
         </form>
+    </dialog>
+
+    <dialog class="scenario-dialog vm-details-dialog" id="vmDetailsDialog" aria-labelledby="vmDetailsTitle">
+        <div class="vm-details-content">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow">VM MONITORING</p>
+                    <h2 id="vmDetailsTitle">Virtual machine details</h2>
+                </div>
+                <button type="button" class="dialog-close" id="closeVMDetails" aria-label="Close">×</button>
+            </div>
+            <dl class="vm-details-list">
+                <div><dt>Public IP / hostname</dt><dd id="vmDetailsAddress"></dd></div>
+                <div><dt>Health status</dt><dd id="vmDetailsStatus"></dd></div>
+                <div><dt>Exercise duration</dt><dd id="vmDetailsDuration"></dd></div>
+                <div><dt>Last health check</dt><dd id="vmDetailsLastCheck"></dd></div>
+                <div><dt>Operating system</dt><dd id="vmDetailsOS"></dd></div>
+            </dl>
+            <p class="vm-details-note">Availability is based on ICMP ping. A firewall that blocks ping can make a running VM appear unavailable.</p>
+            <div class="dialog-actions">
+                <button type="button" class="dialog-cancel" id="dismissVMDetails">Close</button>
+            </div>
+        </div>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

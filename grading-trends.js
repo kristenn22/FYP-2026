@@ -1,8 +1,8 @@
 (() => {
     const GRADING_API_BASE = window.location.port === '4173' ? 'http://localhost:3000' : '';
-    const performanceView = document.getElementById('performanceView');
+    const analyticsView = document.getElementById('analyticsView');
 
-    if (!performanceView) {
+    if (!analyticsView) {
         return;
     }
 
@@ -17,7 +17,7 @@
             .replace(/"/g, '&quot;');
     }
 
-    // Build and append the Grading & Session Trends section into the Performance tab
+    // Build and append the Grading & Session Trends section into the Analytics tab
     const root = document.createElement('div');
     root.id = 'gradingTrendsRoot';
     root.style.marginTop = '20px';
@@ -82,7 +82,7 @@
             </div>
         </section>
     `;
-    performanceView.appendChild(root);
+    analyticsView.appendChild(root);
 
     const rubricWeightForm = document.getElementById('rubricWeightForm');
     const weightSpeedInput = document.getElementById('weightSpeedInput');
@@ -274,13 +274,13 @@
         URL.revokeObjectURL(url);
     });
 
-    // Auto-load whenever the Performance tab becomes visible
+    // Auto-load whenever the Analytics tab becomes visible
     const observer = new MutationObserver(() => {
-        if (!performanceView.hidden) {
+        if (!analyticsView.hidden) {
             loadGradingData();
         }
     });
-    observer.observe(performanceView, { attributes: true, attributeFilter: ['hidden'] });
+    observer.observe(analyticsView, { attributes: true, attributeFilter: ['hidden'] });
 
     // Also refresh grades after logging a test run or marking a VM recovered
     const logRunForm = document.getElementById('logRunForm');
@@ -296,7 +296,7 @@
         });
     }
 
-    if (!performanceView.hidden) {
+    if (!analyticsView.hidden) {
         loadGradingData();
     }
 })();
